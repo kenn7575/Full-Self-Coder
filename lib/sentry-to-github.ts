@@ -57,9 +57,9 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
-/** True when `body` contains `marker` as a whole line. */
+/** True when `body` contains `marker` as a whole line (LF or CRLF). */
 export function bodyHasMarker(body: string | null | undefined, marker: string) {
-  return new RegExp("^" + escapeRegExp(marker) + "$", "m").test(body ?? "")
+  return new RegExp("^" + escapeRegExp(marker) + "\\r?$", "m").test(body ?? "")
 }
 
 export function githubIssueGateway(
@@ -90,10 +90,15 @@ export function githubIssueGateway(
       )
       if (hit) return hit.number
 
+      // Search is fuzzy (tokenised, prefix matches), so only an exact marker
+      // line in the returned body counts.
       const res = await octokit.search.issuesAndPullRequests({
-        q: `repo:${owner}/${repo} is:issue "${marker}"`,
+        q: `repo:${owner}/${repo} is:issue in:body "${marker}"`,
       })
-      return res.data.items[0]?.number ?? null
+      const match = res.data.items.find(
+        (i) => !i.pull_request && bodyHasMarker(i.body, marker)
+      )
+      return match?.number ?? null
     },
     async listIssueNumbersByMarker(marker) {
       return (await listSentryIssues())

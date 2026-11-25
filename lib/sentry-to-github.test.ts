@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import type { Octokit } from "@octokit/rest"
 import {
+  bodyHasMarker,
   createIssueFromSentry,
   githubIssueGateway,
   type IssueGateway,
@@ -88,6 +89,21 @@ describe("createIssueFromSentry", () => {
   })
 })
 
+describe("bodyHasMarker", () => {
+  it("matches whole lines with LF or CRLF endings", () => {
+    expect(bodyHasMarker("sentry-issue:42", "sentry-issue:42")).toBe(true)
+    expect(bodyHasMarker("a\r\nsentry-issue:42\r\nb", "sentry-issue:42")).toBe(
+      true
+    )
+    expect(bodyHasMarker("a\r\nsentry-issue:42", "sentry-issue:42")).toBe(true)
+  })
+  it("rejects prefixes, suffixes and empty bodies", () => {
+    expect(bodyHasMarker("sentry-issue:420\r\n", "sentry-issue:42")).toBe(false)
+    expect(bodyHasMarker("x sentry-issue:42", "sentry-issue:42")).toBe(false)
+    expect(bodyHasMarker(null, "sentry-issue:42")).toBe(false)
+  })
+})
+
 describe("githubIssueGateway", () => {
   const coords = { owner: "o", repo: "r" }
   function fakeOctokit(listData: unknown[], searchData: unknown[] = []) {
@@ -132,7 +148,7 @@ describe("githubIssueGateway", () => {
   it("falls through to search on list miss", async () => {
     const { octokit, search } = fakeOctokit(
       [{ number: 2, body: "other" }],
-      [{ number: 8 }]
+      [{ number: 8, body: "x\nsentry-issue:42\ny" }]
     )
     const n = await githubIssueGateway(
       octokit,
@@ -140,8 +156,35 @@ describe("githubIssueGateway", () => {
     ).findOpenOrClosedIssueByMarker("sentry-issue:42")
     expect(n).toBe(8)
     expect(search).toHaveBeenCalledWith({
-      q: 'repo:o/r is:issue "sentry-issue:42"',
+      q: 'repo:o/r is:issue in:body "sentry-issue:42"',
     })
+  })
+
+  it("ignores fuzzy search hits without the exact marker line", async () => {
+    const { octokit } = fakeOctokit(
+      [],
+      [
+        { number: 8, body: "sentry-issue:420" },
+        { number: 9, body: "mentions sentry-issue:42 inline" },
+        { number: 10, body: "sentry-issue:42", pull_request: {} },
+        { number: 11, body: null },
+        { number: 12, body: "a\r\nsentry-issue:42\r\nb" },
+      ]
+    )
+    expect(
+      await githubIssueGateway(octokit, coords).findOpenOrClosedIssueByMarker(
+        "sentry-issue:42"
+      )
+    ).toBe(12)
+  })
+
+  it("returns null when every search hit is fuzzy", async () => {
+    const { octokit } = fakeOctokit([], [{ number: 8, body: "sentry-issue:4" }])
+    expect(
+      await githubIssueGateway(octokit, coords).findOpenOrClosedIssueByMarker(
+        "sentry-issue:42"
+      )
+    ).toBeNull()
   })
 
   it("returns null when neither finds anything", async () => {
@@ -160,6 +203,18 @@ describe("githubIssueGateway", () => {
     const gw = githubIssueGateway(octokit, coords)
     expect(await gw.listIssueNumbersByMarker("sentry-issue:4")).toEqual([])
     expect(await gw.listIssueNumbersByMarker("sentry-issue:42")).toEqual([5])
+  })
+
+  it("matches the marker in CRLF bodies", async () => {
+    const { octokit } = fakeOctokit([
+      { number: 5, body: "a\r\nsentry-issue:42\r\nb" },
+      { number: 6, body: "sentry-issue:42\r\n" },
+    ])
+    expect(
+      await githubIssueGateway(octokit, coords).listIssueNumbersByMarker(
+        "sentry-issue:42"
+      )
+    ).toEqual([5, 6])
   })
 
   it("listIssueNumbersByMarker skips PRs", async () => {
