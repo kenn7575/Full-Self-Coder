@@ -6,6 +6,7 @@ import {
   buildDeployIssue,
   buildFirebaseDeployIssue,
   hasMarker,
+  isValidSha,
 } from "./deploy-issue.mjs"
 
 const sha = "abcdef1234567890"
@@ -61,6 +62,26 @@ describe("anyHasMarker", () => {
   })
   it("firebase issue body uses the CLI marker prefix", () => {
     expect(hasMarker(firebase.body, sha, FIREBASE_MARKER_PREFIX)).toBe(true)
+  })
+})
+
+describe("isValidSha", () => {
+  it("accepts a 40-hex commit id in either case", () => {
+    expect(isValidSha("a".repeat(40))).toBe(true)
+    expect(isValidSha("ABCDEF0123".repeat(4))).toBe(true)
+  })
+  it.each([
+    undefined,
+    null,
+    123,
+    "",
+    "abcdef1",
+    "g".repeat(40),
+    "a".repeat(41),
+    `${"a".repeat(40)}\nFixes #1`,
+    `${"a".repeat(39)} `,
+  ])("rejects %j", (sha) => {
+    expect(isValidSha(sha)).toBe(false)
   })
 })
 

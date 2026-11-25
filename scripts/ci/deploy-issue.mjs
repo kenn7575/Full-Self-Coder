@@ -68,6 +68,16 @@ export function anyHasMarker(issues, sha, prefix) {
 export const FIREBASE_MARKER_PREFIX = "firebase-deploy-failure"
 
 /**
+ * The SHA ends up in a search query, a marker line and an issue body, so only
+ * a full 40-hex commit id is accepted.
+ * @param {unknown} sha
+ * @returns {sha is string}
+ */
+export function isValidSha(sha) {
+  return typeof sha === "string" && /^[0-9a-f]{40}$/i.test(sha)
+}
+
+/**
  * @param {string} sha
  * @param {string} [prefix] marker prefix
  */
@@ -133,6 +143,10 @@ function mainFirebase() {
   const sha = process.env.SHA
   const runUrl = process.env.RUN_URL
   if (!sha || !runUrl) throw new Error("SHA and RUN_URL are required")
+  if (!isValidSha(sha)) {
+    console.log("::warning::SHA is not a 40-hex commit id; skipping")
+    return
+  }
   if (alreadyReported(sha, FIREBASE_MARKER_PREFIX)) return
   createIssue(buildFirebaseDeployIssue({ sha, runUrl }))
 }
@@ -144,8 +158,10 @@ function main() {
   const environment = String(payload.environment ?? "")
   if (environment.toLowerCase() !== "production") return
   const sha = payload.git?.sha
-  if (!sha) {
-    console.log("::warning::deploy event has no git.sha; skipping")
+  if (!isValidSha(sha)) {
+    console.log(
+      "::warning::deploy event git.sha is missing or not a 40-hex commit id; skipping"
+    )
     return
   }
   if (alreadyReported(sha)) return
