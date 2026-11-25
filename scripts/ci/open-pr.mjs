@@ -32,7 +32,10 @@ export function normalizePrBody(body, ctx) {
     if (ctx.issue !== undefined) meta.issue = ctx.issue
     out = `${out.trimEnd()}\n\n${formatAutoMeta(meta)}`
   }
-  if (ctx.issue !== undefined && !out.includes(`Fixes #${ctx.issue}`)) {
+  if (
+    ctx.issue !== undefined &&
+    !new RegExp(`\\bFixes #${ctx.issue}\\b`, "i").test(out)
+  ) {
     out = `${out.trimEnd()}\n\nFixes #${ctx.issue}`
   }
   return out
@@ -71,43 +74,99 @@ function git(args, cwd) {
   }).trim()
 }
 
-/** Publish screenshots to the orphan `screenshots` branch; returns raw base URL. */
-function publishScreenshots(branch, files) {
+const SCREENSHOT_ATTEMPTS = 3
+
+/**
+ * Publish screenshots to the orphan `screenshots` branch under `<branch>/`.
+ * Works in a temporary linked worktree. Retries on non-fast-forward rejections
+ * (concurrent agent runs): fetch, reset onto origin/screenshots, re-copy,
+ * commit, push. Commits and pushes only when something changed. Throws after
+ * the final failed attempt.
+ * @param {string} branch
+ * @param {string[]} files
+ * @param {{ cwd?: string }} [opts] cwd of the repository checkout
+ */
+export function publishScreenshots(branch, files, opts = {}) {
+  const cwd = opts.cwd
   const dir = mkdtempSync(path.join(tmpdir(), "screenshots-"))
   try {
-    git(["worktree", "add", "--detach", dir, "HEAD"])
-    const exists = git(["ls-remote", "--heads", "origin", "screenshots"]) !== ""
-    if (exists) {
-      git(["fetch", "origin", "screenshots"])
-      git(["checkout", "-B", "screenshots", "FETCH_HEAD"], dir)
-    } else {
-      git(["switch", "--orphan", "screenshots"], dir)
+    git(["worktree", "add", "--detach", dir, "HEAD"], cwd)
+    let lastError
+    for (let attempt = 1; attempt <= SCREENSHOT_ATTEMPTS; attempt++) {
+      try {
+        const exists =
+          git(["ls-remote", "--heads", "origin", "screenshots"], cwd) !== ""
+        if (exists) {
+          // Explicit ref: FETCH_HEAD is per-worktree and invisible to `dir`.
+          git(
+            ["fetch", "origin", "+screenshots:refs/remotes/origin/screenshots"],
+            cwd
+          )
+          git(
+            ["checkout", "-f", "-B", "screenshots", "origin/screenshots"],
+            dir
+          )
+        } else {
+          git(["switch", "--orphan", "screenshots"], dir)
+        }
+        const target = path.join(dir, branch)
+        mkdirSync(target, { recursive: true })
+        for (const f of files) {
+          copyFileSync(f, path.join(target, path.basename(f)))
+        }
+        git(["add", "--", branch], dir)
+        // Identical screenshots (e.g. a re-run): nothing to commit or push.
+        let changed = true
+        try {
+          git(["diff", "--cached", "--quiet"], dir)
+          changed = false
+        } catch {
+          // exit 1 means staged changes exist
+        }
+        if (!changed && exists) return
+        git(
+          [
+            "-c",
+            "user.name=github-actions[bot]",
+            "-c",
+            "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+            "commit",
+            "-m",
+            `screenshots for ${branch}`,
+          ],
+          dir
+        )
+        git(["push", "origin", "screenshots"], dir)
+        return
+      } catch (err) {
+        lastError = err
+        console.warn(`screenshots publish attempt ${attempt} failed`)
+      }
     }
-    const target = path.join(dir, branch)
-    mkdirSync(target, { recursive: true })
-    for (const f of files) copyFileSync(f, path.join(target, path.basename(f)))
-    git(["add", "--", branch], dir)
-    git(
-      [
-        "-c",
-        "user.name=github-actions[bot]",
-        "-c",
-        "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-        "commit",
-        "-m",
-        `screenshots for ${branch}`,
-      ],
-      dir
-    )
-    git(["push", "origin", "screenshots"], dir)
+    throw lastError
   } finally {
     try {
-      git(["worktree", "remove", "--force", dir])
+      git(["worktree", "remove", "--force", dir], cwd)
     } catch {
       rmSync(dir, { recursive: true, force: true })
     }
   }
-  return `https://raw.githubusercontent.com/${repo()}/screenshots/${branch}`
+}
+
+/**
+ * Publish screenshots without ever blocking the PR.
+ * @returns {string | null} raw base URL, or null when publishing failed
+ */
+function tryPublishScreenshots(branch, files) {
+  try {
+    publishScreenshots(branch, files)
+    return `https://raw.githubusercontent.com/${repo()}/screenshots/${branch}`
+  } catch (err) {
+    console.log(
+      `::warning::screenshot publishing failed, opening PR without images: ${String(err?.message ?? err).replace(/\r?\n/g, " ")}`
+    )
+    return null
+  }
 }
 
 function main() {
@@ -129,7 +188,8 @@ function main() {
         .map((f) => path.join(shotDir, f))
     : []
   if (shots.length) {
-    body = rewriteScreenshotLinks(body, publishScreenshots(branch, shots))
+    const rawBase = tryPublishScreenshots(branch, shots)
+    if (rawBase) body = rewriteScreenshotLinks(body, rawBase)
   }
 
   const ctx = {
@@ -163,8 +223,11 @@ function main() {
     for (const l of prLabels(ctx)) args.push("--label", l)
     const url = gh(args).split(/\r?\n/).at(-1)
     const number = url.match(/\/pull\/(\d+)/)?.[1]
+    if (!number) {
+      throw new Error(`could not parse PR number from gh output: ${url}`)
+    }
     setOutput("opened", "true")
-    setOutput("pr", number ?? "")
+    setOutput("pr", number)
   } finally {
     rmSync(tmp, { recursive: true, force: true })
   }

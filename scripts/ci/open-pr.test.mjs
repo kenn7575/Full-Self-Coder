@@ -25,6 +25,14 @@ describe("normalizePrBody", () => {
   it("adds Fixes line for issue", () => {
     expect(normalizePrBody("b", { ...ctx, issue: 7 })).toContain("\nFixes #7")
   })
+  it("appends Fixes #7 even when body has Fixes #70", () => {
+    const out = normalizePrBody("Fixes #70", { ...ctx, issue: 7 })
+    expect(out).toMatch(/\nFixes #7$/)
+  })
+  it("leaves an existing lowercase 'fixes #7' alone", () => {
+    const out = normalizePrBody("fixes #7", { ...ctx, issue: 7 })
+    expect(out.match(/fixes #7/gi)).toHaveLength(1)
+  })
   it("rewrites screenshot links", () => {
     expect(
       rewriteScreenshotLinks("![a](screenshots/a.png)", "https://raw/x/br")
