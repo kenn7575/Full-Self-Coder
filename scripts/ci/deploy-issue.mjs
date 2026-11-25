@@ -38,20 +38,26 @@ export function hasMarker(body, sha) {
 
 /** @param {string} sha */
 function alreadyReported(sha) {
-  const found = JSON.parse(
-    gh([
-      "search",
-      "issues",
-      `deploy-failure:${sha}`,
-      "--repo",
-      repo(),
-      "--json",
-      "number",
-      "--limit",
-      "1",
-    ])
-  )
-  if (found.length > 0) return true
+  try {
+    const found = JSON.parse(
+      gh([
+        "search",
+        "issues",
+        `deploy-failure:${sha}`,
+        "--repo",
+        repo(),
+        "--json",
+        "number",
+        "--limit",
+        "1",
+      ])
+    )
+    if (found.length > 0) return true
+  } catch (err) {
+    console.log(
+      `::warning::issue search failed, falling back to list: ${err instanceof Error ? err.message : err}`
+    )
+  }
   // The search index lags behind issue creation; check recent issues directly.
   const recent = JSON.parse(
     gh([

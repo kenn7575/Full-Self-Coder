@@ -49,7 +49,26 @@ export function decideReviewAction(i) {
     if (i.priorRounds >= (i.maxRounds ?? 3)) return { action: "needs-human" }
     return { action: "fix-issue", source: ciProblem ? "ci" : "review" }
   }
-  return { action: "merge" }
+  // Fail closed: only an explicit approve merges.
+  if (i.verdict?.verdict === "approve") return { action: "merge" }
+  return { action: "none" }
+}
+
+/** The pulls files API returns at most this many files. */
+export const MAX_PR_FILES = 3000
+
+/**
+ * Paths to check against PROTECTED_PATHS: current names plus rename sources.
+ * @param {{ filename: string; previous_filename?: string }[]} files
+ * @returns {{ paths: string[]; truncated: boolean }} truncated when the API may have hidden files
+ */
+export function collectPaths(files) {
+  const paths = []
+  for (const f of files) {
+    paths.push(f.filename)
+    if (f.previous_filename) paths.push(f.previous_filename)
+  }
+  return { paths, truncated: files.length >= MAX_PR_FILES }
 }
 
 /**
@@ -111,7 +130,13 @@ export function parseVerdict(raw) {
   if (!raw || !raw.trim()) return null
   try {
     const value = JSON.parse(raw)
-    if (value && typeof value === "object" && value.verdict) return value
+    if (
+      value &&
+      typeof value === "object" &&
+      (value.verdict === "approve" || value.verdict === "request_changes")
+    ) {
+      return value
+    }
     return null
   } catch {
     return null
@@ -156,11 +181,16 @@ function main() {
     `repos/${repo()}/pulls/${pr}/files`,
     "--paginate",
     "--jq",
-    ".[].filename",
+    ".[] | {filename, previous_filename}",
   ])
     .split("\n")
     .filter(Boolean)
-  const protectedFiles = files.filter(isProtected)
+    .map((line) => JSON.parse(line))
+  const { paths, truncated } = collectPaths(files)
+  const protectedFiles = paths.filter(isProtected)
+  if (truncated) {
+    protectedFiles.push(`(file list may be truncated at ${MAX_PR_FILES} files)`)
+  }
   const isBotPr =
     sameLogin(view.author?.login, process.env.BOT_LOGIN) &&
     String(view.headRefName).startsWith("auto/")
@@ -243,6 +273,7 @@ function main() {
  * @param {string} [input]
  */
 function ghWith(token, args, input) {
+  if (!token) throw new Error("missing GitHub token for this gh call")
   const saved = process.env.GH_TOKEN
   process.env.GH_TOKEN = token
   try {

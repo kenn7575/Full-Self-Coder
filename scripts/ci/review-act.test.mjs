@@ -3,6 +3,7 @@ import { formatAutoMeta, parseAutoMeta } from "../../lib/auto-meta.mjs"
 import {
   buildFixIssue,
   buildNeedsHumanComment,
+  collectPaths,
   countPriorRounds,
   decideReviewAction,
   mapMergeable,
@@ -39,6 +40,15 @@ describe("touchesProtectedPath", () => {
     expect(touchesProtectedPath([".github/workflows/x.yml"])).toBe(true)
     expect(touchesProtectedPath(["src/a.ts", "firestore.rules"])).toBe(true)
     expect(touchesProtectedPath([".claude/settings.json"])).toBe(true)
+  })
+  it("lookalike paths are not protected", () => {
+    expect(
+      touchesProtectedPath([
+        ".github-x/a",
+        "firebase.json.bak",
+        ".claude/settings.json.example",
+      ])
+    ).toBe(false)
   })
   it("non-protected .claude skill is fine", () => {
     expect(
@@ -86,6 +96,30 @@ describe("decideReviewAction", () => {
   })
   it("null verdict + green -> none", () => {
     expect(decideReviewAction({ ...base, verdict: null }).action).toBe("none")
+  })
+  it("unknown verdict string with green checks does not merge", () => {
+    for (const v of ["reject", "REQUEST_CHANGES", "", undefined]) {
+      expect(
+        decideReviewAction({ ...base, verdict: { ...approve, verdict: v } })
+          .action
+      ).toBe("none")
+    }
+  })
+  it("priorRounds 2 with request_changes -> fix-issue", () => {
+    expect(
+      decideReviewAction({ ...base, verdict: changes, priorRounds: 2 })
+    ).toEqual({ action: "fix-issue", source: "review" })
+  })
+  it("mergeable null + approve + green -> merge", () => {
+    expect(decideReviewAction({ ...base, mergeable: null }).action).toBe(
+      "merge"
+    )
+  })
+  it("protected path outranks request_changes", () => {
+    expect(
+      decideReviewAction({ ...base, verdict: changes, touchesProtected: true })
+        .action
+    ).toBe("needs-human")
   })
   it("null verdict + red checks -> fix-issue ci", () => {
     expect(
@@ -178,6 +212,25 @@ describe("parseVerdict", () => {
     expect(parseVerdict("{nope")).toBe(null)
     expect(parseVerdict('{"summary":"x"}')).toBe(null)
     expect(parseVerdict("null")).toBe(null)
+    expect(parseVerdict('{"verdict":"reject"}')).toBe(null)
+    expect(parseVerdict('{"verdict":"REQUEST_CHANGES"}')).toBe(null)
+  })
+})
+
+describe("collectPaths", () => {
+  it("catches a rename out of a protected path", () => {
+    const { paths, truncated } = collectPaths([
+      { filename: "src/x.yml", previous_filename: ".github/workflows/x.yml" },
+    ])
+    expect(truncated).toBe(false)
+    expect(touchesProtectedPath(paths)).toBe(true)
+  })
+  it("flags the 3000-file cap", () => {
+    const many = Array.from({ length: 3000 }, (_, i) => ({
+      filename: `src/${i}.ts`,
+    }))
+    expect(collectPaths(many).truncated).toBe(true)
+    expect(collectPaths(many.slice(1)).truncated).toBe(false)
   })
 })
 
