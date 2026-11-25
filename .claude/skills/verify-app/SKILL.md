@@ -21,7 +21,7 @@ Rules:
 3. Wait for it, max 120s, with a single call:
    `curl -sf --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:3000`
    It must exit 0. If not, read `.auto/dev.log` with the Read tool, fix the cause or treat the run as failed.
-4. Seed the user: `npm run seed:test-user` (idempotent; needs the emulators, which are already running).
+4. Seed the user: `npm run seed:test-user` (idempotent). It signs up through the running app's auth endpoint, so it needs the dev server from step 2 and Postgres (already running), not the emulators.
 5. Sign in with Playwright MCP:
    - `browser_navigate` to `http://localhost:3000/sign-in`.
    - `browser_click` the "Sign in as test user" button. If the form asks for credentials, use `e2e@fsc.test` / `e2e-password-123`.
