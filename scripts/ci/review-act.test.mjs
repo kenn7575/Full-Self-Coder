@@ -9,6 +9,7 @@ import {
   isSuperseded,
   mapMergeable,
   parseVerdict,
+  shouldDisarmAutoMerge,
   touchesProtectedPath,
 } from "./review-act.mjs"
 
@@ -148,6 +149,24 @@ describe("decideReviewAction reviewFailed", () => {
     expect(decideReviewAction({ ...base, reviewFailed: false }).action).toBe(
       "merge"
     )
+  })
+})
+
+describe("shouldDisarmAutoMerge", () => {
+  it("disarms on non-merge actions for bot PRs", () => {
+    for (const a of ["fix-issue", "needs-human", "none"]) {
+      expect(shouldDisarmAutoMerge(a, true)).toBe(true)
+    }
+  })
+  it("leaves merge, superseded and comment-only alone", () => {
+    for (const a of ["merge", "superseded", "comment-only"]) {
+      expect(shouldDisarmAutoMerge(a, true)).toBe(false)
+    }
+  })
+  it("never touches non-bot PRs", () => {
+    for (const a of ["fix-issue", "needs-human", "none"]) {
+      expect(shouldDisarmAutoMerge(a, false)).toBe(false)
+    }
   })
 })
 

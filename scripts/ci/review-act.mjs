@@ -67,6 +67,20 @@ export function isSuperseded(headRefOid, headSha) {
   return headRefOid !== headSha
 }
 
+/**
+ * Auto-merge armed on an older commit must not survive a decision that is not
+ * a merge. Superseded runs and non-bot PRs leave it alone.
+ * @param {string} action
+ * @param {boolean} isBotPr
+ * @returns {boolean}
+ */
+export function shouldDisarmAutoMerge(action, isBotPr) {
+  return (
+    isBotPr &&
+    (action === "fix-issue" || action === "needs-human" || action === "none")
+  )
+}
+
 /** The pulls files API returns at most this many files. */
 export const MAX_PR_FILES = 3000
 
@@ -246,27 +260,34 @@ function main() {
     reviewFailed,
   })
 
+  if (shouldDisarmAutoMerge(decision.action, isBotPr)) {
+    // An earlier approve may have armed auto-merge on an older commit.
+    try {
+      ghWith(process.env.GH_TOKEN, [
+        "pr",
+        "merge",
+        String(pr),
+        "--disable-auto",
+      ])
+    } catch (err) {
+      console.log(
+        `::warning::could not disable auto-merge (likely not enabled): ${err instanceof Error ? err.message : err}`
+      )
+    }
+  }
+
   if (decision.action === "merge") {
-    ghWith(process.env.GH_ACTIONS_TOKEN, [
-      "api",
-      "-X",
-      "POST",
-      `repos/${repo()}/pulls/${pr}/reviews`,
-      "-f",
-      "event=APPROVE",
-      "-f",
-      `commit_id=${headSha}`,
-    ])
-    ghWith(process.env.GH_TOKEN, [
-      "pr",
-      "merge",
-      String(pr),
-      "--auto",
-      "--squash",
-      "--delete-branch",
-      "--match-head-commit",
-      String(headSha),
-    ])
+    try {
+      approveAndMerge(pr, headSha)
+    } catch (err) {
+      const now = JSON.parse(
+        gh(["pr", "view", String(pr), "--json", "headRefOid"])
+      ).headRefOid
+      if (!isSuperseded(now, headSha)) throw err
+      console.log("::warning::superseded during merge")
+      setOutput("action", "superseded")
+      return
+    }
   } else if (decision.action === "fix-issue") {
     const runUrl = `${process.env.GITHUB_SERVER_URL}/${repo()}/actions/runs/${process.env.GITHUB_RUN_ID}`
     const issue = buildFixIssue({
@@ -304,6 +325,34 @@ function main() {
     })
   }
   setOutput("action", decision.action)
+}
+
+/**
+ * Approve pinned to the reviewed commit, then merge pinned to it.
+ * @param {number} pr
+ * @param {string | undefined} headSha
+ */
+function approveAndMerge(pr, headSha) {
+  ghWith(process.env.GH_ACTIONS_TOKEN, [
+    "api",
+    "-X",
+    "POST",
+    `repos/${repo()}/pulls/${pr}/reviews`,
+    "-f",
+    "event=APPROVE",
+    "-f",
+    `commit_id=${headSha}`,
+  ])
+  ghWith(process.env.GH_TOKEN, [
+    "pr",
+    "merge",
+    String(pr),
+    "--auto",
+    "--squash",
+    "--delete-branch",
+    "--match-head-commit",
+    String(headSha),
+  ])
 }
 
 /**
