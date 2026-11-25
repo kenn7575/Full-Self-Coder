@@ -16,7 +16,7 @@ Four workflows, each driven by a skill in `.claude/skills/` (plus one shared ski
 
 Agents never push or open PRs. Commit locally, then write:
 
-- `.auto/pr-title.txt` and `.auto/pr-body.md` (follow `.github/pull_request_template.md`, including the `auto-meta` comment)
+- `.auto/pr-title.txt` and `.auto/pr-body.md` (follow `.github/pull_request_template.md`; do NOT write the `auto-meta` comment, `scripts/ci/open-pr.mjs` adds it)
 - `.auto/screenshots/*.png`, referenced in the body as `![alt](screenshots/x.png)`
 - `.auto/abandoned.md` if you give up, with what you tried
 

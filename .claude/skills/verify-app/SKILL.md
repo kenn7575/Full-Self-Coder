@@ -15,12 +15,12 @@ Rules:
 
 ## Steps
 
-1. Prepare: `mkdir -p .auto/screenshots`. Confirm port 3000 is free: `curl -s -o /dev/null http://localhost:3000` must fail. If it answers, stop and report "port 3000 busy" in the PR body; do not start a second server.
-2. Start the server and save its PID:
-   `npm run dev > .auto/dev.log 2>&1 & echo $! > .auto/dev.pid`
-3. Wait for it, max 120s:
-   `for i in $(seq 1 60); do curl -sf http://localhost:3000 > /dev/null && break; sleep 2; done; curl -sf http://localhost:3000 > /dev/null`
-   The final `curl` must exit 0. If not, read `.auto/dev.log`, fix the cause or treat the run as failed.
+1. Prepare: create the directory by writing an empty `.auto/screenshots/.gitkeep` with the Write tool. Make port 3000 free: run `pkill -f "next"` (it is fine if nothing matches), then `curl -s -o /dev/null http://localhost:3000`, which must fail.
+2. Start the server (one command, run in the background):
+   `npm run dev > .auto/dev.log 2>&1 &`
+3. Wait for it, max 120s, with a single call:
+   `curl -sf --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:3000`
+   It must exit 0. If not, read `.auto/dev.log` with the Read tool, fix the cause or treat the run as failed.
 4. Seed the user: `npm run seed:test-user` (idempotent; needs the emulators, which are already running).
 5. Sign in with Playwright MCP:
    - `browser_navigate` to `http://localhost:3000/sign-in`.
@@ -32,9 +32,9 @@ Rules:
    - `browser_take_screenshot` with filename `.auto/screenshots/<slug>-1280.png` or `<slug>-375.png`. Use a descriptive kebab-case `<slug>` per screen or state, for example `page-tree-expanded-1280.png`. At least one screenshot per size.
 7. Check for errors:
    - `browser_console_messages` (errors only): none that your change caused.
-   - `grep -iE "error|warn" .auto/dev.log`: none that your change caused.
+   - Grep tool on `.auto/dev.log` for `error|warn` (case-insensitive): none that your change caused.
    - Fix real problems and repeat from step 6. Note unrelated pre-existing noise in the PR body instead of fixing it.
-8. Stop the server: `kill "$(cat .auto/dev.pid)"`, then `rm -f .auto/dev.pid`. If `curl -s http://localhost:3000` still answers, kill the remaining `next` process.
+8. Stop the server: `pkill -f "next"`, then `curl -s -o /dev/null http://localhost:3000` must fail. If it still answers, run `pkill -f "next"` again.
 9. Report in the PR body under "What changed / How it was verified": flows exercised, sizes, console/log result, and embed screenshots as `![alt](screenshots/<slug>-1280.png)`. Paths in the body are relative to `.auto/`, never `.auto/screenshots/...`.
 
 ## Notes

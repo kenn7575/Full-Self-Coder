@@ -17,8 +17,8 @@ Rules:
 
 ## Steps
 
-1. Branch from fresh main: `git fetch origin main && git switch -c auto/refactor/$(date -u +%G-%V) origin/main`.
-2. Baseline: run `npm run lint && npm run typecheck && npm test && npm run test:rules && npm run build && npm run test:e2e` (nothing on port 3000). If it is not green on untouched main, do not refactor: write `.auto/abandoned.md` with the failing command and output tail, and stop.
+1. Branch from fresh main. Run `git fetch origin main`. Get the ISO year-week with `git log -1 --date=format:%G-%V --format=%cd origin/main`, then run `git switch -c auto/refactor/<yyyy-ww> origin/main` with that value. Three separate commands.
+2. Baseline: run each as its own command, each must exit 0: `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:rules`, `npm run build`, `npm run test:e2e` (first `pkill -f "next"` so port 3000 is free). If it is not green on untouched main, do not refactor: write `.auto/abandoned.md` with the failing command and output tail, and stop.
 3. Survey: `git log --since="7 days ago" --stat` and read the changed files. Look for:
    - duplication to extract
    - dead code and unused exports
