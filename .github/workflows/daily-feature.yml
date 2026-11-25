@@ -1,0 +1,124 @@
+name: Daily feature
+
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: daily-feature
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  feature:
+    name: feature
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+      id-token: write
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: next_app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/next_app?schema=public
+      BETTER_AUTH_SECRET: ci-only-secret-0123456789abcdef0123456789abcdef
+      BETTER_AUTH_URL: http://localhost:3000
+      GITHUB_CLIENT_ID: ci-dummy
+      GITHUB_CLIENT_SECRET: ci-dummy
+      E2E_AUTH_ENABLED: "true"
+      NEXT_PUBLIC_FIREBASE_EMULATORS: "true"
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: demo-fsc
+      GCLOUD_PROJECT: demo-fsc
+      FIRESTORE_EMULATOR_HOST: 127.0.0.1:8080
+      FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
+      FIREBASE_STORAGE_EMULATOR_HOST: 127.0.0.1:9199
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+      - name: Configure git identity
+        env:
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          id="$(gh api "users/${APP_SLUG}[bot]" --jq .id)"
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${id}+${APP_SLUG}[bot]@users.noreply.github.com"
+      - id: guard
+        name: Guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGENTS_ENABLED: ${{ vars.AGENTS_ENABLED }}
+          AGENT_DAILY_RUN_CAP: ${{ vars.AGENT_DAILY_RUN_CAP }}
+        run: node scripts/ci/guard.mjs
+      - name: Guard result
+        env:
+          RUN: ${{ steps.guard.outputs.run }}
+          REASON: ${{ steps.guard.outputs.reason }}
+        run: echo "guard run=${RUN} (${REASON})" >> "$GITHUB_STEP_SUMMARY"
+      - id: setup
+        if: steps.guard.outputs.run == 'true'
+        uses: ./.github/actions/agent-setup
+        with:
+          sentry-mcp-token: ${{ secrets.SENTRY_MCP_TOKEN }}
+      - if: steps.guard.outputs.run == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ vars.AUTOMATION_BOT_LOGIN }}
+          plugin_marketplaces: https://github.com/anthropics/claude-plugins-official.git
+          plugins: superpowers@claude-plugins-official
+          settings: .github/claude/agent-settings.json
+          prompt: /daily-feature
+          claude_args: |
+            --model ${{ vars.CLAUDE_MODEL || 'claude-opus-5-5' }}
+            --max-turns 200
+            --mcp-config ${{ steps.setup.outputs.mcp-config }}
+      - name: Upload .auto artifacts
+        if: always() && steps.guard.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: auto-daily-feature
+          path: .auto/
+          include-hidden-files: true
+          if-no-files-found: ignore
+      - name: Report abandoned run
+        if: steps.guard.outputs.run == 'true' && !cancelled()
+        run: |
+          if [ -f .auto/abandoned.md ]; then
+            cat .auto/abandoned.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - id: pr
+        name: Open PR
+        if: steps.guard.outputs.run == 'true' && !cancelled()
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_TRIGGER: daily-feature
+        run: |
+          BRANCH="$(git branch --show-current)"
+          export BRANCH
+          node scripts/ci/open-pr.mjs

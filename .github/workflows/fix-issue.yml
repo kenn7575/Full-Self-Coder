@@ -1,0 +1,164 @@
+name: Fix issue
+
+on:
+  issues:
+    types: [labeled]
+
+concurrency:
+  group: fix-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  fix:
+    name: fix
+    if: github.event.label.name == 'auto-fix'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+      id-token: write
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: next_app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/next_app?schema=public
+      BETTER_AUTH_SECRET: ci-only-secret-0123456789abcdef0123456789abcdef
+      BETTER_AUTH_URL: http://localhost:3000
+      GITHUB_CLIENT_ID: ci-dummy
+      GITHUB_CLIENT_SECRET: ci-dummy
+      E2E_AUTH_ENABLED: "true"
+      NEXT_PUBLIC_FIREBASE_EMULATORS: "true"
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: demo-fsc
+      GCLOUD_PROJECT: demo-fsc
+      FIRESTORE_EMULATOR_HOST: 127.0.0.1:8080
+      FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
+      FIREBASE_STORAGE_EMULATOR_HOST: 127.0.0.1:9199
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+      - name: Configure git identity
+        env:
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          id="$(gh api "users/${APP_SLUG}[bot]" --jq .id)"
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${id}+${APP_SLUG}[bot]@users.noreply.github.com"
+      - id: guard
+        name: Guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGENTS_ENABLED: ${{ vars.AGENTS_ENABLED }}
+          AGENT_DAILY_RUN_CAP: ${{ vars.AGENT_DAILY_RUN_CAP }}
+        run: node scripts/ci/guard.mjs
+      - name: Guard result
+        env:
+          RUN: ${{ steps.guard.outputs.run }}
+          REASON: ${{ steps.guard.outputs.reason }}
+        run: echo "guard run=${RUN} (${REASON})" >> "$GITHUB_STEP_SUMMARY"
+      - id: ctx
+        name: Resolve fix context
+        if: steps.guard.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BOT_LOGIN: ${{ vars.AUTOMATION_BOT_LOGIN }}
+        run: node scripts/ci/fix-context.mjs
+      - name: Switch to PR branch
+        if: steps.guard.outputs.run == 'true' && steps.ctx.outputs.trusted == 'true' && steps.ctx.outputs.mode == 'pr'
+        env:
+          PR_BRANCH: ${{ steps.ctx.outputs.pr_branch }}
+        run: |
+          git fetch origin "$PR_BRANCH"
+          git switch "$PR_BRANCH"
+      - id: setup
+        if: steps.guard.outputs.run == 'true' && steps.ctx.outputs.trusted == 'true'
+        uses: ./.github/actions/agent-setup
+        with:
+          sentry-mcp-token: ${{ secrets.SENTRY_MCP_TOKEN }}
+      - if: steps.guard.outputs.run == 'true' && steps.ctx.outputs.trusted == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ vars.AUTOMATION_BOT_LOGIN }}
+          plugin_marketplaces: https://github.com/anthropics/claude-plugins-official.git
+          plugins: superpowers@claude-plugins-official
+          settings: .github/claude/agent-settings.json
+          prompt: /fix-issue issue=${{ github.event.issue.number }} mode=${{ steps.ctx.outputs.mode }} pr=${{ steps.ctx.outputs.pr }} source=${{ steps.ctx.outputs.source }}
+          claude_args: |
+            --model ${{ vars.CLAUDE_MODEL || 'claude-opus-5-5' }}
+            --max-turns 150
+            --mcp-config ${{ steps.setup.outputs.mcp-config }}
+      - name: Upload .auto artifacts
+        if: always() && steps.guard.outputs.run == 'true' && steps.ctx.outputs.trusted == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: auto-fix-issue
+          path: .auto/
+          include-hidden-files: true
+          if-no-files-found: ignore
+      - name: Push fix to PR branch
+        if: steps.guard.outputs.run == 'true' && steps.ctx.outputs.trusted == 'true' && steps.ctx.outputs.mode == 'pr' && !cancelled()
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_BRANCH: ${{ steps.ctx.outputs.pr_branch }}
+          PR: ${{ steps.ctx.outputs.pr }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          ahead="$(git rev-list --count "origin/${PR_BRANCH}..HEAD")"
+          if [ "$ahead" -gt 0 ]; then
+            git push origin "HEAD:${PR_BRANCH}"
+          fi
+          if [ -f .auto/fix-failed.md ]; then
+            echo "fix-failed.md present; failure handling follows"
+          elif [ "$ahead" -gt 0 ]; then
+            gh issue close "$ISSUE" --comment "Pushed fix to #${PR}"
+          else
+            gh issue comment "$ISSUE" --body "The agent made no changes."
+            gh issue edit "$ISSUE" --add-label needs-human
+          fi
+      - id: pr
+        name: Open PR
+        if: steps.guard.outputs.run == 'true' && steps.ctx.outputs.trusted == 'true' && steps.ctx.outputs.mode == 'standalone' && !cancelled()
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_TRIGGER: fix
+          PR_SOURCE: ${{ steps.ctx.outputs.source }}
+          PR_ISSUE: ${{ github.event.issue.number }}
+        run: |
+          BRANCH="$(git branch --show-current)"
+          export BRANCH
+          node scripts/ci/open-pr.mjs
+      - name: Report fix failure
+        if: steps.guard.outputs.run == 'true' && steps.ctx.outputs.trusted == 'true' && !cancelled()
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          if [ -f .auto/fix-failed.md ]; then
+            gh issue comment "$ISSUE" --body-file .auto/fix-failed.md
+            gh issue edit "$ISSUE" --add-label needs-human
+          fi
