@@ -98,7 +98,8 @@ jobs:
         uses: ./.github/actions/agent-setup
         with:
           sentry-mcp-token: ${{ secrets.SENTRY_MCP_TOKEN }}
-      - if: steps.guard.outputs.run == 'true' && steps.ctx.outputs.trusted == 'true'
+      - id: agent
+        if: steps.guard.outputs.run == 'true' && steps.ctx.outputs.trusted == 'true'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -127,6 +128,7 @@ jobs:
           PR_BRANCH: ${{ steps.ctx.outputs.pr_branch }}
           PR: ${{ steps.ctx.outputs.pr }}
           ISSUE: ${{ github.event.issue.number }}
+          AGENT_OUTCOME: ${{ steps.agent.outcome }}
         run: |
           ahead="$(git rev-list --count "origin/${PR_BRANCH}..HEAD")"
           if [ "$ahead" -gt 0 ]; then
@@ -134,8 +136,11 @@ jobs:
           fi
           if [ -f .auto/fix-failed.md ]; then
             echo "fix-failed.md present; failure handling follows"
-          elif [ "$ahead" -gt 0 ]; then
+          elif [ "$ahead" -gt 0 ] && [ "$AGENT_OUTCOME" = success ]; then
             gh issue close "$ISSUE" --comment "Pushed fix to #${PR}"
+          elif [ "$ahead" -gt 0 ]; then
+            gh issue comment "$ISSUE" --body "The agent did not finish; pushed partial commits to #${PR}."
+            gh issue edit "$ISSUE" --add-label needs-human
           else
             gh issue comment "$ISSUE" --body "The agent made no changes."
             gh issue edit "$ISSUE" --add-label needs-human
@@ -157,8 +162,24 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           ISSUE: ${{ github.event.issue.number }}
+          MODE: ${{ steps.ctx.outputs.mode }}
+          OPENED: ${{ steps.pr.outputs.opened }}
         run: |
           if [ -f .auto/fix-failed.md ]; then
             gh issue comment "$ISSUE" --body-file .auto/fix-failed.md
             gh issue edit "$ISSUE" --add-label needs-human
+          elif [ "$MODE" = standalone ] && [ "$OPENED" != true ]; then
+            gh issue comment "$ISSUE" --body "The agent produced no changes, so no PR was opened."
+            gh issue edit "$ISSUE" --add-label needs-human
           fi
+      - name: Report failed or cancelled run
+        if: always() && steps.ctx.outputs.trusted == 'true' && (failure() || cancelled())
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ ! -f .auto/fix-failed.md ]; then
+            gh issue comment "$ISSUE" --body "The fix run failed or was cancelled: ${RUN_URL}"
+          fi
+          gh issue edit "$ISSUE" --add-label needs-human

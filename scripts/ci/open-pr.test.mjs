@@ -1,9 +1,22 @@
 import { describe, expect, it } from "vitest"
 import {
+  assertPublishableBranch,
   normalizePrBody,
   prLabels,
   rewriteScreenshotLinks,
 } from "./open-pr.mjs"
+
+describe("assertPublishableBranch", () => {
+  it.each(["main", "", "auto/", "feature/x"])("rejects %j", (b) => {
+    expect(() => assertPublishableBranch(b)).toThrow()
+  })
+  it("rejects undefined", () => {
+    expect(() => assertPublishableBranch(undefined)).toThrow()
+  })
+  it("accepts auto/feature/x", () => {
+    expect(() => assertPublishableBranch("auto/feature/x")).not.toThrow()
+  })
+})
 
 describe("normalizePrBody with a daily-feature skill body", () => {
   const title = "feat(pages): create and rename pages"

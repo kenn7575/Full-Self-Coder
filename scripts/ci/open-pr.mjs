@@ -65,6 +65,22 @@ export function prLabels(ctx) {
   ]
 }
 
+/**
+ * The App token can push anywhere, so only `auto/*` branches may be published.
+ * @param {string | undefined} branch
+ */
+export function assertPublishableBranch(branch) {
+  if (
+    typeof branch !== "string" ||
+    !branch.startsWith("auto/") ||
+    branch === "auto/"
+  ) {
+    throw new Error(
+      `refusing to publish branch "${branch ?? ""}": it must start with auto/`
+    )
+  }
+}
+
 /** @param {string[]} args @param {string} [cwd] */
 function git(args, cwd) {
   return execFileSync("git", args, {
@@ -176,6 +192,7 @@ function main() {
     setOutput("opened", "false")
     return
   }
+  assertPublishableBranch(branch)
 
   const read = (p) => (existsSync(p) ? readFileSync(p, "utf8").trim() : "")
   const title = read(".auto/pr-title.txt") || git(["log", "-1", "--pretty=%s"])
