@@ -1,5 +1,27 @@
 import { describe, expect, it } from "vitest"
-import { isTrustedIssue, resolveFixMode } from "./fix-context.mjs"
+import {
+  checkPrBranch,
+  isTrustedIssue,
+  resolveFixMode,
+} from "./fix-context.mjs"
+
+describe("checkPrBranch", () => {
+  it("trusts an auto/* PR branch", () => {
+    expect(checkPrBranch(12, "auto/feature/x")).toEqual({ trusted: true })
+  })
+  it.each(["main", "feature/x", "auto/", "", undefined])(
+    "untrusts %j and explains why",
+    (branch) => {
+      const r = checkPrBranch(12, branch)
+      expect(r.trusted).toBe(false)
+      expect(r.comment).toContain("PR #12")
+      expect(r.comment).toContain("auto/*")
+    }
+  )
+  it("strips backticks from the branch name in the comment", () => {
+    expect(checkPrBranch(1, "x`y").comment).toContain("`xy`")
+  })
+})
 
 const base = { owner: "kenni", botLogin: "fsc-bot", labels: ["auto-fix"] }
 

@@ -1,7 +1,13 @@
 // Decide whether an auto-fix issue may be worked on, and how (PR branch or new).
 import { readFileSync } from "node:fs"
 import { parseAutoMeta } from "../../lib/auto-meta.mjs"
-import { gh, isMain, sameLogin, setOutput } from "./lib.mjs"
+import {
+  gh,
+  isMain,
+  isPublishableBranch,
+  sameLogin,
+  setOutput,
+} from "./lib.mjs"
 
 /**
  * The repo is public, so only issues from the pipeline bot or the owner that
@@ -32,6 +38,21 @@ export function resolveFixMode({ body, labels }) {
     return { mode: "pr", pr: meta.pr, source, round }
   }
   return { mode: "standalone", source, round }
+}
+
+/**
+ * pr mode switches to the PR's head branch and later pushes to it, so the
+ * same rule as open-pr applies: only `auto/*` branches.
+ * @param {number} pr
+ * @param {string | undefined} branch PR headRefName
+ * @returns {{ trusted: true } | { trusted: false; comment: string }}
+ */
+export function checkPrBranch(pr, branch) {
+  if (isPublishableBranch(branch)) return { trusted: true }
+  return {
+    trusted: false,
+    comment: `PR #${pr} is on branch \`${String(branch ?? "").replace(/`/g, "")}\`, which is not an \`auto/*\` branch, so the fix was not run. A human needs to handle this.`,
+  }
 }
 
 /** @param {Record<string, string | undefined>} values */
@@ -69,6 +90,14 @@ function main() {
         input: `PR #${fix.pr} is no longer open, so this fix was skipped.`,
       })
       gh(["issue", "close", number, "--reason", "not planned"])
+      return emit({ trusted: "false" })
+    }
+    const branchCheck = checkPrBranch(fix.pr, pr.headRefName)
+    if (!branchCheck.trusted) {
+      gh(["issue", "comment", number, "--body-file", "-"], {
+        input: branchCheck.comment,
+      })
+      gh(["issue", "edit", number, "--add-label", "needs-human"])
       return emit({ trusted: "false" })
     }
     prBranch = pr.headRefName
