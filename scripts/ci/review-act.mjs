@@ -1,0 +1,256 @@
+// Merge gate: turn the review agent's verdict into merge / fix-issue /
+// needs-human / nothing. Protected paths never auto-merge.
+import { formatAutoMeta, parseAutoMeta } from "../../lib/auto-meta.mjs"
+import { gh, isMain, repo, sameLogin, setOutput } from "./lib.mjs"
+
+export const PROTECTED_PATHS = [
+  ".github/",
+  ".claude/settings.json",
+  ".claude/skills/review-pr/",
+  "firestore.rules",
+  "storage.rules",
+  "firebase.json",
+]
+
+/**
+ * @typedef {{ severity: "blocker" | "major" | "minor"; file: string; line?: number; title: string; detail: string; fix_hint?: string }} Finding
+ * @typedef {{ verdict: "approve" | "request_changes"; summary: string; findings: Finding[] }} Verdict
+ */
+
+/**
+ * @param {string} file
+ * @returns {boolean}
+ */
+function isProtected(file) {
+  return PROTECTED_PATHS.some((p) =>
+    p.endsWith("/") ? file.startsWith(p) : file === p
+  )
+}
+
+/**
+ * @param {string[]} files
+ * @returns {boolean}
+ */
+export function touchesProtectedPath(files) {
+  return files.some(isProtected)
+}
+
+/**
+ * @param {{ verdict: Verdict | null; checksPassed: boolean; mergeable: boolean | null; isBotPr: boolean; touchesProtected: boolean; priorRounds: number; maxRounds?: number }} i
+ * @returns {{ action: "merge" | "fix-issue" | "needs-human" | "comment-only" | "none"; source?: "review" | "ci" }}
+ */
+export function decideReviewAction(i) {
+  if (!i.isBotPr) return { action: "comment-only" }
+  if (i.touchesProtected) return { action: "needs-human" }
+  if (i.verdict === null && i.checksPassed) return { action: "none" }
+  const ciProblem = !i.checksPassed || i.mergeable === false
+  const problem = ciProblem || i.verdict?.verdict === "request_changes"
+  if (problem) {
+    if (i.priorRounds >= (i.maxRounds ?? 3)) return { action: "needs-human" }
+    return { action: "fix-issue", source: ciProblem ? "ci" : "review" }
+  }
+  return { action: "merge" }
+}
+
+/**
+ * @param {{ pr: number; round: number; source: "review" | "ci"; verdict: Verdict | null; checksPassed: boolean; mergeable: boolean | null; runUrl: string }} i
+ * @returns {{ title: string; body: string; labels: string[] }}
+ */
+export function buildFixIssue(i) {
+  const parts = [`Fix needed on PR #${i.pr} (round ${i.round}).`]
+  if (!i.checksPassed) parts.push(`checks failed: see ${i.runUrl}`)
+  if (i.mergeable === false) {
+    parts.push("merge conflict with main: rebase onto main")
+  }
+  if (i.verdict?.verdict === "request_changes") {
+    parts.push(`Review summary: ${i.verdict.summary}`)
+    for (const f of i.verdict.findings ?? []) {
+      const loc = f.line ? `${f.file}:${f.line}` : f.file
+      let line = `- [${f.severity}] ${loc} ${f.title}: ${f.detail}`
+      if (f.fix_hint) line += ` (hint: ${f.fix_hint})`
+      parts.push(line)
+    }
+  }
+  parts.push(formatAutoMeta({ source: i.source, pr: i.pr, round: i.round }))
+  return {
+    title: `[${i.source}] PR #${i.pr} round ${i.round}`,
+    body: parts.join("\n\n"),
+    labels: ["auto-fix", `source:${i.source}`],
+  }
+}
+
+/**
+ * @param {{ touchesProtected: boolean; protectedFiles: string[]; priorRounds: number; maxRounds: number }} i
+ * @returns {string}
+ */
+export function buildNeedsHumanComment(i) {
+  if (i.touchesProtected) {
+    return `Needs a human: this PR touches protected paths, which never auto-merge:\n${i.protectedFiles.map((f) => `- ${f}`).join("\n")}`
+  }
+  if (i.priorRounds >= i.maxRounds) {
+    return `Needs a human: the round cap (${i.maxRounds} automated fix rounds) was reached and the review still found unresolved problems.`
+  }
+  return "Needs a human: the review found unresolved problems."
+}
+
+/**
+ * @param {string | undefined} value gh `mergeable` field
+ * @returns {boolean | null}
+ */
+export function mapMergeable(value) {
+  if (value === "MERGEABLE") return true
+  if (value === "CONFLICTING") return false
+  return null
+}
+
+/**
+ * @param {string | undefined} raw STRUCTURED_OUTPUT
+ * @returns {Verdict | null} null when empty, invalid JSON, or lacking `verdict`
+ */
+export function parseVerdict(raw) {
+  if (!raw || !raw.trim()) return null
+  try {
+    const value = JSON.parse(raw)
+    if (value && typeof value === "object" && value.verdict) return value
+    return null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Count earlier review/ci fix issues for a PR. Pull requests are excluded
+ * (the issues API returns them too).
+ * @param {{ body?: string | null; pull_request?: unknown }[]} issues
+ * @param {number} pr
+ * @returns {number}
+ */
+export function countPriorRounds(issues, pr) {
+  return issues.filter((issue) => {
+    if (issue.pull_request) return false
+    const meta = parseAutoMeta(issue.body)
+    return (
+      meta !== null &&
+      meta.pr === pr &&
+      (meta.source === "review" || meta.source === "ci")
+    )
+  }).length
+}
+
+function main() {
+  const pr = Number(process.env.PR_NUMBER)
+  const raw = process.env.STRUCTURED_OUTPUT
+  const verdict = parseVerdict(raw)
+  if (raw?.trim() && verdict === null) {
+    console.log(
+      "::warning::STRUCTURED_OUTPUT was non-empty but not a usable verdict"
+    )
+  }
+  const checksPassed = process.env.CHECKS_RESULT === "success"
+
+  const view = JSON.parse(
+    gh(["pr", "view", String(pr), "--json", "author,mergeable,headRefName"])
+  )
+  const files = gh([
+    "api",
+    `repos/${repo()}/pulls/${pr}/files`,
+    "--paginate",
+    "--jq",
+    ".[].filename",
+  ])
+    .split("\n")
+    .filter(Boolean)
+  const protectedFiles = files.filter(isProtected)
+  const isBotPr =
+    sameLogin(view.author?.login, process.env.BOT_LOGIN) &&
+    String(view.headRefName).startsWith("auto/")
+
+  const issues = JSON.parse(
+    gh(["api", `repos/${repo()}/issues?state=all&labels=auto-fix&per_page=100`])
+  )
+  const priorRounds = countPriorRounds(issues, pr)
+  const maxRounds = 3
+  const mergeable = mapMergeable(view.mergeable)
+
+  const decision = decideReviewAction({
+    verdict,
+    checksPassed,
+    mergeable,
+    isBotPr,
+    touchesProtected: protectedFiles.length > 0,
+    priorRounds,
+    maxRounds,
+  })
+
+  if (decision.action === "merge") {
+    ghWith(process.env.GH_ACTIONS_TOKEN, [
+      "pr",
+      "review",
+      String(pr),
+      "--approve",
+    ])
+    ghWith(process.env.GH_TOKEN, [
+      "pr",
+      "merge",
+      String(pr),
+      "--auto",
+      "--squash",
+      "--delete-branch",
+    ])
+  } else if (decision.action === "fix-issue") {
+    const runUrl = `${process.env.GITHUB_SERVER_URL}/${repo()}/actions/runs/${process.env.GITHUB_RUN_ID}`
+    const issue = buildFixIssue({
+      pr,
+      round: priorRounds + 1,
+      source: decision.source,
+      verdict,
+      checksPassed,
+      mergeable,
+      runUrl,
+    })
+    ghWith(
+      process.env.GH_TOKEN,
+      [
+        "issue",
+        "create",
+        "--title",
+        issue.title,
+        "--body-file",
+        "-",
+        ...issue.labels.flatMap((l) => ["--label", l]),
+      ],
+      issue.body
+    )
+  } else if (decision.action === "needs-human") {
+    gh(["pr", "edit", String(pr), "--add-label", "needs-human"])
+    gh(["pr", "comment", String(pr), "--body-file", "-"], {
+      input: buildNeedsHumanComment({
+        touchesProtected: protectedFiles.length > 0,
+        protectedFiles,
+        priorRounds,
+        maxRounds,
+      }),
+    })
+  }
+  setOutput("action", decision.action)
+}
+
+/**
+ * Run gh with a specific token (lib `gh` always uses process.env, so swap
+ * GH_TOKEN for the duration of the call).
+ * @param {string | undefined} token
+ * @param {string[]} args
+ * @param {string} [input]
+ */
+function ghWith(token, args, input) {
+  const saved = process.env.GH_TOKEN
+  process.env.GH_TOKEN = token
+  try {
+    return gh(args, { input })
+  } finally {
+    if (saved === undefined) delete process.env.GH_TOKEN
+    else process.env.GH_TOKEN = saved
+  }
+}
+
+if (isMain(import.meta.url)) main()

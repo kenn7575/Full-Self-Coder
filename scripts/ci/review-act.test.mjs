@@ -1,0 +1,197 @@
+import { describe, expect, it } from "vitest"
+import { formatAutoMeta, parseAutoMeta } from "../../lib/auto-meta.mjs"
+import {
+  buildFixIssue,
+  buildNeedsHumanComment,
+  countPriorRounds,
+  decideReviewAction,
+  mapMergeable,
+  parseVerdict,
+  touchesProtectedPath,
+} from "./review-act.mjs"
+
+const approve = { verdict: "approve", summary: "ok", findings: [] }
+const changes = {
+  verdict: "request_changes",
+  summary: "no",
+  findings: [
+    {
+      severity: "blocker",
+      file: "a.ts",
+      line: 3,
+      title: "Bug",
+      detail: "It breaks",
+      fix_hint: "Fix it",
+    },
+  ],
+}
+const base = {
+  verdict: approve,
+  checksPassed: true,
+  mergeable: true,
+  isBotPr: true,
+  touchesProtected: false,
+  priorRounds: 0,
+}
+
+describe("touchesProtectedPath", () => {
+  it("matches prefixes and exact files", () => {
+    expect(touchesProtectedPath([".github/workflows/x.yml"])).toBe(true)
+    expect(touchesProtectedPath(["src/a.ts", "firestore.rules"])).toBe(true)
+    expect(touchesProtectedPath([".claude/settings.json"])).toBe(true)
+  })
+  it("non-protected .claude skill is fine", () => {
+    expect(
+      touchesProtectedPath([".claude/skills/daily-feature/SKILL.md"])
+    ).toBe(false)
+  })
+})
+
+describe("decideReviewAction", () => {
+  it("human PR is comment-only", () => {
+    expect(decideReviewAction({ ...base, isBotPr: false }).action).toBe(
+      "comment-only"
+    )
+  })
+  it("protected path -> needs-human", () => {
+    expect(decideReviewAction({ ...base, touchesProtected: true }).action).toBe(
+      "needs-human"
+    )
+  })
+  it("approve + green -> merge", () => {
+    expect(decideReviewAction(base).action).toBe("merge")
+  })
+  it("request_changes round 0 -> fix-issue review", () => {
+    expect(decideReviewAction({ ...base, verdict: changes })).toEqual({
+      action: "fix-issue",
+      source: "review",
+    })
+  })
+  it("red checks -> fix-issue ci", () => {
+    expect(decideReviewAction({ ...base, checksPassed: false })).toEqual({
+      action: "fix-issue",
+      source: "ci",
+    })
+  })
+  it("conflict -> fix-issue ci", () => {
+    expect(decideReviewAction({ ...base, mergeable: false })).toEqual({
+      action: "fix-issue",
+      source: "ci",
+    })
+  })
+  it("escalates after 3 rounds", () => {
+    expect(
+      decideReviewAction({ ...base, verdict: changes, priorRounds: 3 }).action
+    ).toBe("needs-human")
+  })
+  it("null verdict + green -> none", () => {
+    expect(decideReviewAction({ ...base, verdict: null }).action).toBe("none")
+  })
+  it("null verdict + red checks -> fix-issue ci", () => {
+    expect(
+      decideReviewAction({ ...base, verdict: null, checksPassed: false })
+    ).toEqual({ action: "fix-issue", source: "ci" })
+  })
+})
+
+describe("buildFixIssue", () => {
+  it("title, labels, meta", () => {
+    const i = buildFixIssue({
+      pr: 12,
+      round: 1,
+      source: "review",
+      verdict: changes,
+      checksPassed: true,
+      mergeable: true,
+      runUrl: "https://run",
+    })
+    expect(i.title).toBe("[review] PR #12 round 1")
+    expect(i.labels).toEqual(["auto-fix", "source:review"])
+    expect(i.body).toContain("Bug")
+    expect(parseAutoMeta(i.body)).toMatchObject({
+      source: "review",
+      pr: 12,
+      round: 1,
+    })
+  })
+  it("ci failure and conflict text", () => {
+    const red = buildFixIssue({
+      pr: 1,
+      round: 1,
+      source: "ci",
+      verdict: null,
+      checksPassed: false,
+      mergeable: true,
+      runUrl: "https://run",
+    })
+    expect(red.body).toContain("checks failed: see https://run")
+    const conflict = buildFixIssue({
+      pr: 1,
+      round: 1,
+      source: "ci",
+      verdict: null,
+      checksPassed: true,
+      mergeable: false,
+      runUrl: "https://run",
+    })
+    expect(conflict.body).toContain(
+      "merge conflict with main: rebase onto main"
+    )
+  })
+})
+
+describe("buildNeedsHumanComment", () => {
+  it("states the reason", () => {
+    expect(
+      buildNeedsHumanComment({
+        touchesProtected: true,
+        protectedFiles: [".github/a.yml"],
+        priorRounds: 0,
+        maxRounds: 3,
+      })
+    ).toContain(".github/a.yml")
+    expect(
+      buildNeedsHumanComment({
+        touchesProtected: false,
+        protectedFiles: [],
+        priorRounds: 3,
+        maxRounds: 3,
+      })
+    ).toContain("round cap")
+  })
+})
+
+describe("mapMergeable", () => {
+  it("maps gh values", () => {
+    expect(mapMergeable("MERGEABLE")).toBe(true)
+    expect(mapMergeable("CONFLICTING")).toBe(false)
+    expect(mapMergeable("UNKNOWN")).toBe(null)
+    expect(mapMergeable(undefined)).toBe(null)
+  })
+})
+
+describe("parseVerdict", () => {
+  it("parses valid, rejects empty/invalid/missing verdict", () => {
+    expect(parseVerdict(JSON.stringify(approve))).toEqual(approve)
+    expect(parseVerdict("")).toBe(null)
+    expect(parseVerdict(undefined)).toBe(null)
+    expect(parseVerdict("{nope")).toBe(null)
+    expect(parseVerdict('{"summary":"x"}')).toBe(null)
+    expect(parseVerdict("null")).toBe(null)
+  })
+})
+
+describe("countPriorRounds", () => {
+  const issue = (meta, extra = {}) => ({ body: formatAutoMeta(meta), ...extra })
+  it("counts matching review/ci issues, excluding PRs", () => {
+    const issues = [
+      issue({ source: "review", pr: 5, round: 1 }),
+      issue({ source: "ci", pr: 5, round: 2 }),
+      issue({ source: "deploy", pr: 5 }),
+      issue({ source: "review", pr: 6, round: 1 }),
+      issue({ source: "review", pr: 5 }, { pull_request: {} }),
+      { body: null },
+    ]
+    expect(countPriorRounds(issues, 5)).toBe(2)
+  })
+})
