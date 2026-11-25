@@ -11,7 +11,7 @@ Four workflows, each driven by a skill in `.claude/skills/` (plus one shared ski
 - `/daily-feature` (cron, daily): picks the next roadmap item, builds it, ticks it in `roadmap.md`.
 - `/fix-issue` (issues labelled `auto-fix`): fixes Sentry, review, CI and deploy failures.
 - `/weekly-refactor` (cron, weekly): behaviour-preserving cleanup. Update this file if a pattern is standardised.
-- `/review-pr` (every PR): reviews, then auto-merges `auto/*` PRs when approved and checks are green.
+- `/review-pr` (every PR): reviews every PR. It auto-merges only a PR that is authored by the automation App bot, is on an `auto/*` branch, is approved, has green checks and touches no protected path. Any other PR is reviewed but left to a human.
 - `/verify-app` is the shared skill that starts the app, logs in and screenshots it.
 
 Agents never push or open PRs. Commit locally, then write:
@@ -32,7 +32,11 @@ Caps (do not try to change them):
 - Kill switch: repo variable `AGENTS_ENABLED=false`.
 - `needs-human` PRs older than 7 days are closed.
 
-Protected paths are never auto-merged and go to `needs-human`: `.github/`, `.claude/settings.json`, `.claude/skills/review-pr/`, `firestore.rules`, `storage.rules`, `firebase.json`. To change the pipeline, open a `needs-human` issue proposing it.
+Protected paths: `.github/`, `.claude/settings.json`, `.claude/skills/review-pr/`, `firestore.rules`, `storage.rules`, `firebase.json`.
+
+- Do not edit protected paths in feature, fix or refactor work.
+- To change the pipeline, open an issue labelled `needs-human` that proposes the change.
+- Any PR that touches a protected path is never auto-merged and is labelled `needs-human`.
 
 `/releases` is the public changelog built from merged PRs. Write real "Release notes" bullets.
 
@@ -78,7 +82,7 @@ If a roadmap item needs a service or secret you cannot provision (for example em
 ## Never
 
 - Enable test auth on Vercel or in production.
-- Edit protected paths to bypass caps, checks or review.
+- Edit protected paths (listed under Pipeline), least of all to bypass caps, checks or review. Propose the change in a `needs-human` issue.
 - Commit secrets or `.env` files.
 - Write to Firestore from the client, or put content in events.
 - Work around missing infra (for example base64 images in Postgres). Open an `infra-request` instead.
