@@ -3,6 +3,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma"
 import { nextCookies } from "better-auth/next-js"
 
 import { prisma } from "@/lib/prisma"
+import { isTestAuthEnabled } from "@/lib/test-auth"
 
 // BETTER_AUTH_SECRET and BETTER_AUTH_URL are read from the environment.
 export const auth = betterAuth({
@@ -15,6 +16,9 @@ export const auth = betterAuth({
       clientSecret: process.env.GITHUB_CLIENT_SECRET as string,
     },
   },
+
+  // Test-only; never enabled on Vercel (see lib/test-auth.ts).
+  emailAndPassword: { enabled: isTestAuthEnabled() },
 
   session: {
     // Cache the session in a signed cookie for 5 minutes to avoid a DB

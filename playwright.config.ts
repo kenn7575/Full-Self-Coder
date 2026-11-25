@@ -10,7 +10,22 @@ export default defineConfig({
   testDir: "e2e",
   reporter: process.env.CI ? "github" : "list",
   use: { baseURL: "http://localhost:3000" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  globalSetup: "./e2e/global-setup.ts",
+  projects: [
+    {
+      name: "chromium",
+      testIgnore: /auth\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "authenticated",
+      testMatch: /auth\.spec\.ts/,
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: "e2e/.auth/user.json",
+      },
+    },
+  ],
   webServer: {
     command,
     url: "http://localhost:3000",
