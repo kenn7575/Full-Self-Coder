@@ -6,6 +6,7 @@ import {
   collectPaths,
   countPriorRounds,
   decideReviewAction,
+  isSuperseded,
   mapMergeable,
   parseVerdict,
   touchesProtectedPath,
@@ -125,6 +126,54 @@ describe("decideReviewAction", () => {
     expect(
       decideReviewAction({ ...base, verdict: null, checksPassed: false })
     ).toEqual({ action: "fix-issue", source: "ci" })
+  })
+})
+
+describe("decideReviewAction reviewFailed", () => {
+  it("escalates a bot PR whose review failed", () => {
+    expect(
+      decideReviewAction({ ...base, verdict: null, reviewFailed: true }).action
+    ).toBe("needs-human")
+    expect(
+      decideReviewAction({ ...base, reviewFailed: true, checksPassed: false })
+        .action
+    ).toBe("needs-human")
+  })
+  it("non-bot PRs stay comment-only even when the review failed", () => {
+    expect(
+      decideReviewAction({ ...base, isBotPr: false, reviewFailed: true }).action
+    ).toBe("comment-only")
+  })
+  it("does not change behavior when the review did not fail", () => {
+    expect(decideReviewAction({ ...base, reviewFailed: false }).action).toBe(
+      "merge"
+    )
+  })
+})
+
+describe("isSuperseded", () => {
+  it("is false only when SHAs match", () => {
+    expect(isSuperseded("abc", "abc")).toBe(false)
+    expect(isSuperseded("def", "abc")).toBe(true)
+  })
+  it("fails closed on a missing head sha", () => {
+    expect(isSuperseded("abc", undefined)).toBe(true)
+    expect(isSuperseded("abc", "")).toBe(true)
+    expect(isSuperseded(undefined, "abc")).toBe(true)
+  })
+})
+
+describe("buildNeedsHumanComment reviewFailed", () => {
+  it("names the failed review", () => {
+    expect(
+      buildNeedsHumanComment({
+        touchesProtected: false,
+        protectedFiles: [],
+        priorRounds: 0,
+        maxRounds: 3,
+        reviewFailed: true,
+      })
+    ).toContain("review failed")
   })
 })
 

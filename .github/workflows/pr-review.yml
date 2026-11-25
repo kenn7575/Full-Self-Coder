@@ -67,7 +67,7 @@ jobs:
   review:
     name: review
     needs: checks
-    if: always() && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'needs-human')
+    if: ${{ !cancelled() && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'needs-human') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -135,13 +135,12 @@ jobs:
   act:
     name: act
     needs: [checks, review]
-    if: always() && needs.review.result != 'skipped' && needs.review.outputs.guard_run == 'true'
+    if: ${{ !cancelled() && needs.review.result != 'skipped' && needs.review.outputs.guard_run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
       pull-requests: write
-      issues: write
     steps:
       - id: app
         uses: actions/create-github-app-token@v2
@@ -152,6 +151,7 @@ jobs:
         with:
           ref: main
           token: ${{ steps.app.outputs.token }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -160,6 +160,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           STRUCTURED_OUTPUT: ${{ needs.review.outputs.verdict }}
           CHECKS_RESULT: ${{ needs.checks.result }}
+          REVIEW_RESULT: ${{ needs.review.result }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BOT_LOGIN: ${{ vars.AUTOMATION_BOT_LOGIN }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
           GH_ACTIONS_TOKEN: ${{ github.token }}

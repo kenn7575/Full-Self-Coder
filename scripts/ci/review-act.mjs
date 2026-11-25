@@ -36,12 +36,13 @@ export function touchesProtectedPath(files) {
 }
 
 /**
- * @param {{ verdict: Verdict | null; checksPassed: boolean; mergeable: boolean | null; isBotPr: boolean; touchesProtected: boolean; priorRounds: number; maxRounds?: number }} i
+ * @param {{ verdict: Verdict | null; checksPassed: boolean; mergeable: boolean | null; isBotPr: boolean; touchesProtected: boolean; priorRounds: number; maxRounds?: number; reviewFailed?: boolean }} i
  * @returns {{ action: "merge" | "fix-issue" | "needs-human" | "comment-only" | "none"; source?: "review" | "ci" }}
  */
 export function decideReviewAction(i) {
   if (!i.isBotPr) return { action: "comment-only" }
   if (i.touchesProtected) return { action: "needs-human" }
+  if (i.reviewFailed) return { action: "needs-human" }
   if (i.verdict === null && i.checksPassed) return { action: "none" }
   const ciProblem = !i.checksPassed || i.mergeable === false
   const problem = ciProblem || i.verdict?.verdict === "request_changes"
@@ -52,6 +53,18 @@ export function decideReviewAction(i) {
   // Fail closed: only an explicit approve merges.
   if (i.verdict?.verdict === "approve") return { action: "merge" }
   return { action: "none" }
+}
+
+/**
+ * A newer push replaced the commit this run reviewed. Fails closed when the
+ * run's head SHA is missing.
+ * @param {string | undefined} headRefOid current PR head
+ * @param {string | undefined} headSha head SHA the workflow run was triggered for
+ * @returns {boolean}
+ */
+export function isSuperseded(headRefOid, headSha) {
+  if (!headSha || !headSha.trim()) return true
+  return headRefOid !== headSha
 }
 
 /** The pulls files API returns at most this many files. */
@@ -99,12 +112,15 @@ export function buildFixIssue(i) {
 }
 
 /**
- * @param {{ touchesProtected: boolean; protectedFiles: string[]; priorRounds: number; maxRounds: number }} i
+ * @param {{ touchesProtected: boolean; protectedFiles: string[]; priorRounds: number; maxRounds: number; reviewFailed?: boolean }} i
  * @returns {string}
  */
 export function buildNeedsHumanComment(i) {
   if (i.touchesProtected) {
     return `Needs a human: this PR touches protected paths, which never auto-merge:\n${i.protectedFiles.map((f) => `- ${f}`).join("\n")}`
+  }
+  if (i.reviewFailed) {
+    return "Needs a human: the automated review failed or was cancelled, so there is no verdict to act on."
   }
   if (i.priorRounds >= i.maxRounds) {
     return `Needs a human: the round cap (${i.maxRounds} automated fix rounds) was reached and the review still found unresolved problems.`
@@ -174,8 +190,25 @@ function main() {
   const checksPassed = process.env.CHECKS_RESULT === "success"
 
   const view = JSON.parse(
-    gh(["pr", "view", String(pr), "--json", "author,mergeable,headRefName"])
+    gh([
+      "pr",
+      "view",
+      String(pr),
+      "--json",
+      "author,mergeable,headRefName,headRefOid",
+    ])
   )
+  const headSha = process.env.HEAD_SHA
+  if (isSuperseded(view.headRefOid, headSha)) {
+    console.log(
+      `PR #${pr} head ${view.headRefOid} differs from run head ${headSha || "(unset)"}: superseded, doing nothing`
+    )
+    setOutput("action", "superseded")
+    return
+  }
+  const reviewFailed =
+    process.env.REVIEW_RESULT === "failure" ||
+    process.env.REVIEW_RESULT === "cancelled"
   const files = gh([
     "api",
     `repos/${repo()}/pulls/${pr}/files`,
@@ -210,14 +243,19 @@ function main() {
     touchesProtected: protectedFiles.length > 0,
     priorRounds,
     maxRounds,
+    reviewFailed,
   })
 
   if (decision.action === "merge") {
     ghWith(process.env.GH_ACTIONS_TOKEN, [
-      "pr",
-      "review",
-      String(pr),
-      "--approve",
+      "api",
+      "-X",
+      "POST",
+      `repos/${repo()}/pulls/${pr}/reviews`,
+      "-f",
+      "event=APPROVE",
+      "-f",
+      `commit_id=${headSha}`,
     ])
     ghWith(process.env.GH_TOKEN, [
       "pr",
@@ -226,6 +264,8 @@ function main() {
       "--auto",
       "--squash",
       "--delete-branch",
+      "--match-head-commit",
+      String(headSha),
     ])
   } else if (decision.action === "fix-issue") {
     const runUrl = `${process.env.GITHUB_SERVER_URL}/${repo()}/actions/runs/${process.env.GITHUB_RUN_ID}`
@@ -259,6 +299,7 @@ function main() {
         protectedFiles,
         priorRounds,
         maxRounds,
+        reviewFailed,
       }),
     })
   }
