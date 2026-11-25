@@ -16,7 +16,11 @@ function fakeGateway(over: Partial<IssueGateway> = {}) {
     countOpenIssuesWithLabel: vi.fn<IssueGateway["countOpenIssuesWithLabel"]>(
       async () => 0
     ),
+    listIssueNumbersByMarker: vi.fn<IssueGateway["listIssueNumbersByMarker"]>(
+      async () => [99]
+    ),
     createIssue: vi.fn(async () => 99),
+    closeAsDuplicate: vi.fn<IssueGateway["closeAsDuplicate"]>(async () => {}),
     ...over,
   }
   return gw as IssueGateway & typeof gw
@@ -59,6 +63,29 @@ describe("createIssueFromSentry", () => {
     const gw = fakeGateway()
     expect((await createIssueFromSentry(event, gw)).status).toBe("created")
   })
+  it("does not close anything when the recheck shows only itself", async () => {
+    const gw = fakeGateway({ listIssueNumbersByMarker: async () => [99] })
+    expect(await createIssueFromSentry(event, gw)).toEqual({
+      status: "created",
+      number: 99,
+    })
+    expect(gw.closeAsDuplicate).not.toHaveBeenCalled()
+  })
+  it("closes itself as duplicate when the recheck finds a lower-numbered twin", async () => {
+    const gw = fakeGateway({
+      listIssueNumbersByMarker: async () => [99, 95, 97],
+    })
+    expect(await createIssueFromSentry(event, gw)).toEqual({
+      status: "duplicate",
+      number: 95,
+    })
+    expect(gw.closeAsDuplicate).toHaveBeenCalledWith(99, 95)
+  })
+  it("ignores higher-numbered twins (they close themselves)", async () => {
+    const gw = fakeGateway({ listIssueNumbersByMarker: async () => [99, 120] })
+    expect((await createIssueFromSentry(event, gw)).status).toBe("created")
+    expect(gw.closeAsDuplicate).not.toHaveBeenCalled()
+  })
 })
 
 describe("githubIssueGateway", () => {
@@ -83,7 +110,7 @@ describe("githubIssueGateway", () => {
     const { octokit, listForRepo, search } = fakeOctokit([
       { number: 1, body: "sentry-issue:42", pull_request: {} },
       { number: 2, body: "other" },
-      { number: 3, body: "x sentry-issue:42 y" },
+      { number: 3, body: "x\nsentry-issue:42\ny" },
     ])
     const n = await githubIssueGateway(
       octokit,
@@ -124,6 +151,62 @@ describe("githubIssueGateway", () => {
         "m"
       )
     ).toBeNull()
+  })
+
+  it("matches the marker as a whole line only", async () => {
+    const { octokit } = fakeOctokit([
+      { number: 5, body: "a\nsentry-issue:42\nb" },
+    ])
+    const gw = githubIssueGateway(octokit, coords)
+    expect(await gw.listIssueNumbersByMarker("sentry-issue:4")).toEqual([])
+    expect(await gw.listIssueNumbersByMarker("sentry-issue:42")).toEqual([5])
+  })
+
+  it("listIssueNumbersByMarker skips PRs", async () => {
+    const { octokit } = fakeOctokit([
+      { number: 5, body: "sentry-issue:42", pull_request: {} },
+      { number: 6, body: "sentry-issue:42" },
+    ])
+    expect(
+      await githubIssueGateway(octokit, coords).listIssueNumbersByMarker(
+        "sentry-issue:42"
+      )
+    ).toEqual([6])
+  })
+
+  it("closeAsDuplicate comments then closes as not_planned", async () => {
+    const { octokit } = fakeOctokit([])
+    const createComment = vi.fn<(p: unknown) => Promise<object>>(
+      async () => ({})
+    )
+    const update = vi.fn<(p: unknown) => Promise<object>>(async () => ({}))
+    Object.assign(octokit.issues, { createComment, update })
+    await githubIssueGateway(octokit, coords).closeAsDuplicate(9, 3)
+    expect(createComment).toHaveBeenCalledWith({
+      owner: "o",
+      repo: "r",
+      issue_number: 9,
+      body: "Duplicate of #3",
+    })
+    expect(update).toHaveBeenCalledWith({
+      owner: "o",
+      repo: "r",
+      issue_number: 9,
+      state: "closed",
+      state_reason: "not_planned",
+    })
+  })
+
+  it("storm cap count excludes pull requests", async () => {
+    const { octokit } = fakeOctokit([
+      { number: 1 },
+      { number: 2, pull_request: {} },
+    ])
+    expect(
+      await githubIssueGateway(octokit, coords).countOpenIssuesWithLabel(
+        "source:sentry"
+      )
+    ).toBe(1)
   })
 
   it("counts open issues with label and creates issues", async () => {
