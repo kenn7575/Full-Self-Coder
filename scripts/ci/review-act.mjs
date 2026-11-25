@@ -168,6 +168,20 @@ export function buildNeedsHumanComment(i) {
 }
 
 /**
+ * Comment for a merge that failed while the head did not move. The message is
+ * single-lined, fenced and truncated so it cannot break the markdown.
+ * @param {unknown} err
+ * @returns {string}
+ */
+export function buildMergeFailedComment(err) {
+  const raw = err instanceof Error ? err.message : String(err ?? "")
+  const message =
+    raw.replace(/`/g, "'").replace(/\s+/g, " ").trim().slice(0, 1000) ||
+    "(no error message)"
+  return `Needs a human: the review approved this PR but approving or arming the merge failed, so it was not merged.\n\n\`\`\`\n${message}\n\`\`\``
+}
+
+/**
  * @param {string | undefined} value gh `mergeable` field
  * @returns {boolean | null}
  */
@@ -308,9 +322,19 @@ function main() {
       const now = JSON.parse(
         gh(["pr", "view", String(pr), "--json", "headRefOid"])
       ).headRefOid
-      if (!isSuperseded(now, headSha)) throw err
-      console.log("::warning::superseded during merge")
-      setOutput("action", "superseded")
+      if (isSuperseded(now, headSha)) {
+        console.log("::warning::superseded during merge")
+        setOutput("action", "superseded")
+        return
+      }
+      // Head did not move: a real failure. Escalate so the PR does not stall.
+      const comment = buildMergeFailedComment(err)
+      console.log("::error::approve/merge failed; labelling needs-human")
+      console.log(comment)
+      gh(["pr", "edit", String(pr), "--add-label", "needs-human"])
+      gh(["pr", "comment", String(pr), "--body-file", "-"], { input: comment })
+      setOutput("action", "needs-human")
+      process.exitCode = 1
       return
     }
   } else if (decision.action === "fix-issue") {

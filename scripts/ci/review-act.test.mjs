@@ -4,6 +4,7 @@ import { formatAutoMeta, parseAutoMeta } from "../../lib/auto-meta.mjs"
 import {
   PROTECTED_PATHS,
   buildFixIssue,
+  buildMergeFailedComment,
   buildNeedsHumanComment,
   collectPaths,
   countPriorRounds,
@@ -223,6 +224,26 @@ describe("isSuperseded", () => {
     expect(isSuperseded("abc", undefined)).toBe(true)
     expect(isSuperseded("abc", "")).toBe(true)
     expect(isSuperseded(undefined, "abc")).toBe(true)
+  })
+})
+
+describe("buildMergeFailedComment", () => {
+  it("includes the error message in a fence", () => {
+    const c = buildMergeFailedComment(new Error("GraphQL: not allowed"))
+    expect(c).toContain("Needs a human")
+    expect(c).toContain("```\nGraphQL: not allowed\n```")
+  })
+  it("flattens, de-backticks and truncates the message", () => {
+    const c = buildMergeFailedComment(
+      new Error("a\n```b`\n" + "x".repeat(2000))
+    )
+    const body = c.split("```\n")[1].split("\n```")[0]
+    expect(body).not.toContain("`")
+    expect(body).not.toContain("\n")
+    expect(body.length).toBe(1000)
+  })
+  it("handles non-Error values", () => {
+    expect(buildMergeFailedComment(undefined)).toContain("(no error message)")
   })
 })
 
