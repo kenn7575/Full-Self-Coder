@@ -5,6 +5,37 @@ import {
   rewriteScreenshotLinks,
 } from "./open-pr.mjs"
 
+describe("normalizePrBody with a daily-feature skill body", () => {
+  const title = "feat(pages): create and rename pages"
+  const releaseNotes =
+    "## Release notes\n- Create pages from the sidebar\n- Rename a page inline"
+  const body = `${releaseNotes}
+
+## Trigger
+
+daily-feature
+
+## What changed / How it was verified
+
+- Added unit and e2e tests; lint, typecheck, test, build and e2e pass.
+
+![Home at 1280px](screenshots/home.png)
+`
+
+  it("adds only the auto-meta comment and keeps release notes", () => {
+    const out = normalizePrBody(body, { trigger: "daily-feature", title })
+    const added = out.replace(body.trimEnd(), "")
+    expect(added).toBe('\n\n<!-- auto-meta: {"trigger":"daily-feature"} -->')
+    expect(out.startsWith(releaseNotes)).toBe(true)
+    expect(out.match(/## Release notes/g)).toHaveLength(1)
+  })
+  it("rewrites the embedded screenshot link", () => {
+    expect(rewriteScreenshotLinks(body, "https://raw/x/br")).toContain(
+      "![Home at 1280px](https://raw/x/br/home.png)"
+    )
+  })
+})
+
 describe("normalizePrBody", () => {
   const ctx = { trigger: "daily", title: "Add thing" }
   it("adds missing release notes from title", () => {
