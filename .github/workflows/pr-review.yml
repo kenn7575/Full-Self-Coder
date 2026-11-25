@@ -79,21 +79,14 @@ jobs:
       verdict: ${{ steps.claude.outputs.structured_output }}
       guard_run: ${{ steps.guard.outputs.run }}
     steps:
-      # Scoped at creation: installation tokens ignore job permissions, so this
-      # is the hard stop that keeps the reviewer from merging.
-      - id: app
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ secrets.APP_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          permission-contents: read
-          permission-pull-requests: write
-          permission-issues: read
+      # Checkout and guard need no App token (the repo is public), so they run
+      # first: any later failure (token, setup, review) reaches act as a
+      # failed review and becomes needs-human instead of a silent stall.
       - uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ steps.app.outputs.token }}
+          persist-credentials: false
       - id: guard
         name: Guard
         env:
@@ -107,6 +100,17 @@ jobs:
           RUN: ${{ steps.guard.outputs.run }}
           REASON: ${{ steps.guard.outputs.reason }}
         run: echo "guard run=${RUN} (${REASON})" >> "$GITHUB_STEP_SUMMARY"
+      # Scoped at creation: installation tokens ignore job permissions, so this
+      # is the hard stop that keeps the reviewer from merging.
+      - id: app
+        if: steps.guard.outputs.run == 'true'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+          permission-issues: read
       - id: setup
         if: steps.guard.outputs.run == 'true'
         uses: ./.github/actions/agent-setup
@@ -145,7 +149,7 @@ jobs:
       - id: app
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.APP_ID }}
+          app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
       - uses: actions/checkout@v4
         with:
