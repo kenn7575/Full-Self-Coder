@@ -21,7 +21,7 @@ Rules:
 2. Standalone mode only, before any edit: `git fetch origin main`, then `git switch -c auto/fix/<issue>-<slug> origin/main` (short kebab-case slug of the bug). In `pr` mode stay on the checked-out branch.
 3. Gather evidence by source:
    - `sentry`: with the `mcp__sentry__*` tools, pull the issue's stack trace, breadcrumbs and recent events.
-   - `ci`: the body links a run URL. Run `gh run view <run-id> --log-failed` (run id is the number after `/runs/`). A "merge conflict with main" finding means: `git fetch origin main`, `git merge origin/main`, resolve conflicts, keep both sides' intent.
+   - `ci`: the body links a run URL. Run `gh run view <run-id> --log-failed` (run id is the number after `/runs/`). A "merge conflict with main" finding means: `git fetch origin main`, `git merge origin/main`, resolve conflicts, keep both sides' intent. The issue text says "rebase", but merge `origin/main`, never rebase: the workflow pushes without force and a rebase would be rejected.
    - `review`: the body lists findings as `- [severity] file:line title: detail (hint: ...)`. Address EVERY finding, minor ones included, or state in the commit message why one is not applicable.
    - `deploy` / `manual`: the body is the report; reproduce from it.
 4. Invoke `superpowers:systematic-debugging`: root cause first, then a failing test that reproduces it (unit test, or Playwright in `e2e/` for UI flows), then the minimal fix. Confirm the test fails before the fix and passes after. No symptom patches, no skipped tests. Schema changes: additive only.
@@ -32,7 +32,7 @@ Rules:
    - `.auto/pr-title.txt`: one line, the conventional commit subject.
    - `.auto/pr-body.md`, following `.github/pull_request_template.md` in order: `## Release notes` (1-5 user-facing bullets), `## Trigger` (`fix <source>` plus the issue link or Sentry link), `## What changed / How it was verified` (root cause, regression test, commands run, `![alt](screenshots/<slug>-1280.png)` for each screenshot).
 9. Give up if you cannot reproduce or fix it within this session:
-   - Make no net change: `git reset --hard <START>`, then `git clean -fd -e .auto`. No commits ahead of START, no `.auto/pr-*` files.
+   - Make no net change: `git reset --hard <START>`, then `git clean -fd -e .auto`. No commits ahead of START, no `.auto/pr-*` files. Stay on the current branch: in standalone mode that is the `auto/fix/...` branch with nothing ahead of `origin/main` (open-pr then opens nothing); in `pr` mode it is the PR branch reset to START (nothing to push).
    - Write `.auto/fix-failed.md`: what you investigated, evidence (stack frames, log tails), hypotheses ruled out, the failing command and output tail. The workflow posts it and labels the issue `needs-human`. Stop.
 
 ## Done when

@@ -18,7 +18,15 @@
       "Bash(gh pr close:*)",
       "Bash(gh pr edit:*)",
       "Bash(gh pr ready:*)",
-      "Bash(gh pr review:*)"
+      "Bash(gh pr review:*)",
+      "Bash(gh api:*/reviews*)",
+      "Bash(gh api:*/merge*)",
+      "Bash(gh api -X PUT:*)",
+      "Bash(gh api -X PATCH:*)",
+      "Bash(gh api -X DELETE:*)",
+      "Bash(gh api --method PUT:*)",
+      "Bash(gh api --method PATCH:*)",
+      "Bash(gh api --method DELETE:*)"
     ]
   }
 }
