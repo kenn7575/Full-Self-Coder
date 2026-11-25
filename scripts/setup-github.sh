@@ -36,7 +36,7 @@ gh api -X PATCH "repos/$REPO" \
 # github-actions[bot] approves agent PRs; the App cannot approve its own PR.
 gh api -X PUT "repos/$REPO/actions/permissions/workflow" \
   -f default_workflow_permissions=read \
-  -F can_approve_pull_request_reviews=true
+  -F can_approve_pull_request_reviews=true >/dev/null
 
 echo "==> Branch protection on main (only the 'checks' status is required)"
 gh api -X PUT "repos/$REPO/branches/main/protection" --input - >/dev/null <<'JSON'
@@ -48,10 +48,18 @@ gh api -X PUT "repos/$REPO/branches/main/protection" --input - >/dev/null <<'JSO
 }
 JSON
 
-echo "==> Repository variables"
-gh variable set AGENTS_ENABLED --repo "$REPO" --body true
-gh variable set AGENT_DAILY_RUN_CAP --repo "$REPO" --body 15
-gh variable set CLAUDE_MODEL --repo "$REPO" --body claude-opus-5-5
+echo "==> Repository variables (set only when unset; existing values are kept)"
+set_default_var() {
+  if gh variable get "$1" --repo "$REPO" >/dev/null 2>&1; then
+    echo "$1 already set, leaving it alone"
+  else
+    gh variable set "$1" --repo "$REPO" --body "$2"
+  fi
+}
+# Safe by default: agents stay off until you enable them (see the end).
+set_default_var AGENTS_ENABLED false
+set_default_var AGENT_DAILY_RUN_CAP 15
+set_default_var CLAUDE_MODEL claude-opus-5-5
 if [ -n "${BOT_LOGIN:-}" ]; then
   gh variable set AUTOMATION_BOT_LOGIN --repo "$REPO" --body "$BOT_LOGIN"
 else
@@ -69,4 +77,8 @@ cat <<EOF
   gh secret set FIREBASE_DEPLOY_SERVICE_ACCOUNT --repo $REPO < deploy-sa.json
   gh secret set FIREBASE_PROJECT_ID --repo $REPO
 Then follow docs/setup/pipeline.md for the rest.
+
+This script never enables agents; a fresh repo has AGENTS_ENABLED=false.
+Once the secrets and AUTOMATION_BOT_LOGIN are in place, enable them with:
+  gh variable set AGENTS_ENABLED --repo $REPO --body true
 EOF
