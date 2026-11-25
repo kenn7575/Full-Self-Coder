@@ -1,4 +1,4 @@
-﻿name: Agent setup
+name: Agent setup
 description: Postgres migrations, Node deps, Playwright, Firebase emulators and MCP config for agent jobs
 inputs:
   db:
@@ -50,7 +50,13 @@ runs:
       shell: bash
       run: |
         nohup npm run firebase:emulators > "$RUNNER_TEMP/emulators.log" 2>&1 &
+        emulators_pid=$!
         for i in $(seq 1 90); do
+          if ! kill -0 "$emulators_pid" 2>/dev/null; then
+            echo "Emulators process exited early"
+            cat "$RUNNER_TEMP/emulators.log"
+            exit 1
+          fi
           ready=true
           for port in 8080 9099 9199; do
             if ! (echo > /dev/tcp/127.0.0.1/$port) 2>/dev/null; then

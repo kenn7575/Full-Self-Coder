@@ -8,7 +8,7 @@ const command = process.env.E2E_SKIP_BUILD
 
 export default defineConfig({
   testDir: "e2e",
-  reporter: process.env.CI ? "github" : "list",
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: { baseURL: "http://localhost:3000" },
   globalSetup: "./e2e/global-setup.ts",
   projects: [
