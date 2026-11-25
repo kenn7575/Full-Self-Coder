@@ -33,8 +33,12 @@ import {
 
 describe("extractReleaseNotes", () => {
   it("extracts bullets under Release notes", () => {
-    const body = "## Summary\nx\n\n## Release notes\n- Added a thing\n* Fixed other\n"
-    expect(extractReleaseNotes(body, "T")).toEqual(["Added a thing", "Fixed other"])
+    const body =
+      "## Summary\nx\n\n## Release notes\n- Added a thing\n* Fixed other\n"
+    expect(extractReleaseNotes(body, "T")).toEqual([
+      "Added a thing",
+      "Fixed other",
+    ])
   })
   it("stops at next heading", () => {
     const body = "## Release notes\n- One\n## Testing\n- Not me\n"
@@ -48,16 +52,22 @@ describe("extractReleaseNotes", () => {
 
 describe("classifyTrigger", () => {
   it("classifies by trigger label", () => {
-    expect(classifyTrigger(["trigger:fix"], { trigger: "refactor" }).trigger).toBe("fix")
+    expect(
+      classifyTrigger(["trigger:fix"], { trigger: "refactor" }).trigger
+    ).toBe("fix")
   })
   it("classifies by meta when unlabeled", () => {
-    expect(classifyTrigger([], { trigger: "refactor" }).trigger).toBe("refactor")
+    expect(classifyTrigger([], { trigger: "refactor" }).trigger).toBe(
+      "refactor"
+    )
   })
   it("classifies unlabeled PR as manual", () => {
     expect(classifyTrigger([], null).trigger).toBe("manual")
   })
   it("reads source label and issue", () => {
-    expect(classifyTrigger(["trigger:fix", "source:sentry"], { issue: 12 })).toEqual({
+    expect(
+      classifyTrigger(["trigger:fix", "source:sentry"], { issue: 12 })
+    ).toEqual({
       trigger: "fix",
       source: "sentry",
       sourceIssue: 12,
@@ -77,13 +87,19 @@ describe("resolveDeployment", () => {
     expect(
       resolveDeployment([
         { state: "pending", created_at: "2026-01-01T00:00:00Z" },
-        { state: "success", environment_url: "https://x.app", created_at: "2026-01-02T00:00:00Z" },
+        {
+          state: "success",
+          environment_url: "https://x.app",
+          created_at: "2026-01-02T00:00:00Z",
+        },
       ])
     ).toEqual({ status: "ready", url: "https://x.app" })
   })
   it("failure → failed", () => {
     expect(
-      resolveDeployment([{ state: "failure", created_at: "2026-01-02T00:00:00Z" }])
+      resolveDeployment([
+        { state: "failure", created_at: "2026-01-02T00:00:00Z" },
+      ])
     ).toEqual({ status: "failed" })
   })
   it("empty → pending", () => {
@@ -115,12 +131,26 @@ describe("listReleases", () => {
     })
     mocks.listDeployments.mockResolvedValue({
       data: [
-        { id: 1, environment: "Preview – x", created_at: "2026-01-03T00:00:00Z" },
-        { id: 2, environment: "Production – x", created_at: "2026-01-02T00:00:00Z" },
+        {
+          id: 1,
+          environment: "Preview – x",
+          created_at: "2026-01-03T00:00:00Z",
+        },
+        {
+          id: 2,
+          environment: "Production – x",
+          created_at: "2026-01-02T00:00:00Z",
+        },
       ],
     })
     mocks.listDeploymentStatuses.mockResolvedValue({
-      data: [{ state: "success", environment_url: "https://x.app", created_at: "2026-01-02T00:01:00Z" }],
+      data: [
+        {
+          state: "success",
+          environment_url: "https://x.app",
+          created_at: "2026-01-02T00:01:00Z",
+        },
+      ],
     })
     const { releases, hasMore } = await listReleases(1)
     expect(hasMore).toBe(false)

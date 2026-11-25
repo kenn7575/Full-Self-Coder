@@ -67,7 +67,11 @@ export function classifyTrigger(
     (typeof meta?.source === "string" ? meta.source : undefined)
   const sourceIssue = typeof meta?.issue === "number" ? meta.issue : undefined
 
-  const result: { trigger: TriggerKind; source?: string; sourceIssue?: number } = { trigger }
+  const result: {
+    trigger: TriggerKind
+    source?: string
+    sourceIssue?: number
+  } = { trigger }
   if (source) result.source = source
   if (sourceIssue !== undefined) result.sourceIssue = sourceIssue
   return result
@@ -156,10 +160,15 @@ export async function listReleases(
         try {
           deployment = await lookupDeployment(octokit, owner, repo, sha)
         } catch (error) {
-          console.error(`Release deployment lookup failed for PR #${pr.number}`, error)
+          console.error(
+            `Release deployment lookup failed for PR #${pr.number}`,
+            error
+          )
         }
       }
-      const labels = pr.labels.map((l) => (typeof l === "string" ? l : (l.name ?? "")))
+      const labels = pr.labels.map((l) =>
+        typeof l === "string" ? l : (l.name ?? "")
+      )
       return {
         prNumber: pr.number,
         title: pr.title,
