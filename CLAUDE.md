@@ -32,7 +32,7 @@ Caps (do not try to change them):
 - Kill switch: repo variable `AGENTS_ENABLED=false`.
 - `needs-human` PRs older than 7 days are closed.
 
-Protected paths: `.github/`, `.claude/settings.json`, `.claude/skills/review-pr/`, `firestore.rules`, `storage.rules`, `firebase.json`.
+Protected paths are listed in `.github/protected-paths.json`, which is authoritative (for example `.github/`, `scripts/ci/`, `firestore.rules`). Entries ending in `/` cover everything under that directory.
 
 - Do not edit protected paths in feature, fix or refactor work.
 - To change the pipeline, open an issue labelled `needs-human` that proposes the change.
@@ -82,7 +82,7 @@ If a roadmap item needs a service or secret you cannot provision (for example em
 ## Never
 
 - Enable test auth on Vercel or in production.
-- Edit protected paths (listed under Pipeline), least of all to bypass caps, checks or review. Propose the change in a `needs-human` issue.
+- Edit protected paths (`.github/protected-paths.json`), least of all to bypass caps, checks or review. Propose the change in a `needs-human` issue.
 - Commit secrets or `.env` files.
 - Write to Firestore from the client, or put content in events.
 - Work around missing infra (for example base64 images in Postgres). Open an `infra-request` instead.

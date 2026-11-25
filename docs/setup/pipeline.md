@@ -8,7 +8,7 @@ One-time checklist to turn on the self-coding pipeline. Do the steps in order, s
 2. The agent commits locally and writes `.auto/*`; a workflow step opens the PR.
 3. `checks` and the review run on every PR. The review reads the PR from a trusted checkout of `main`.
 4. github-actions[bot] approves, because the App can't approve its own PR. A PR is auto-merged only when it is on an `auto/*` branch by the App, is approved and has green `checks`.
-5. A PR that touches a protected path, or hits the 3-round cap, gets `needs-human` and is never auto-merged.
+5. A PR that touches a protected path, or hits the 3-round cap, gets `needs-human` and is never auto-merged. The protected paths are listed in `.github/protected-paths.json`, which is authoritative and protects itself (for example `.github/`, `scripts/ci/` and the Firebase rules). The merge gate reads it from `main`, so a PR cannot change the list it is judged by.
 6. `needs-human` `auto/*` PRs that sit for 7 days are closed.
 7. Agents only run while `AGENTS_ENABLED` is not `false`. It is set to `false` first (step 0) and enabled last (step 10).
 8. Failures (Sentry, review, CI, production deploy) open `auto-fix` issues that feed back into step 1.

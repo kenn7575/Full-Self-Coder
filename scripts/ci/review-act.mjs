@@ -1,16 +1,40 @@
 // Merge gate: turn the review agent's verdict into merge / fix-issue /
 // needs-human / nothing. Protected paths never auto-merge.
+import { readFileSync } from "node:fs"
 import { formatAutoMeta, parseAutoMeta } from "../../lib/auto-meta.mjs"
 import { gh, isMain, repo, sameLogin, setOutput } from "./lib.mjs"
 
-export const PROTECTED_PATHS = [
-  ".github/",
-  ".claude/settings.json",
-  ".claude/skills/review-pr/",
-  "firestore.rules",
-  "storage.rules",
-  "firebase.json",
-]
+/**
+ * Parse and validate the protected-path list. Throws (fails closed) on
+ * anything but a non-empty array of non-empty strings.
+ * @param {string} text JSON text of `.github/protected-paths.json`
+ * @returns {string[]}
+ */
+export function parseProtectedPaths(text) {
+  const value = JSON.parse(text)
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    !value.every((p) => typeof p === "string" && p.trim() !== "")
+  ) {
+    throw new Error(
+      "protected-paths.json must be a non-empty array of non-empty strings"
+    )
+  }
+  return value
+}
+
+/**
+ * Single source of truth, read relative to this file. The act job runs this
+ * script from a checkout of `main`, so a PR cannot change the list it is
+ * judged by.
+ */
+export const PROTECTED_PATHS = parseProtectedPaths(
+  readFileSync(
+    new URL("../../.github/protected-paths.json", import.meta.url),
+    "utf8"
+  )
+)
 
 /**
  * @typedef {{ severity: "blocker" | "major" | "minor"; file: string; line?: number; title: string; detail: string; fix_hint?: string }} Finding
@@ -18,21 +42,22 @@ export const PROTECTED_PATHS = [
  */
 
 /**
+ * Entries ending in `/` are directory prefixes; others match exactly.
  * @param {string} file
+ * @param {string[]} [list]
  * @returns {boolean}
  */
-function isProtected(file) {
-  return PROTECTED_PATHS.some((p) =>
-    p.endsWith("/") ? file.startsWith(p) : file === p
-  )
+export function isProtectedPath(file, list = PROTECTED_PATHS) {
+  return list.some((p) => (p.endsWith("/") ? file.startsWith(p) : file === p))
 }
 
 /**
  * @param {string[]} files
+ * @param {string[]} [list]
  * @returns {boolean}
  */
-export function touchesProtectedPath(files) {
-  return files.some(isProtected)
+export function touchesProtectedPath(files, list = PROTECTED_PATHS) {
+  return files.some((f) => isProtectedPath(f, list))
 }
 
 /**
@@ -234,7 +259,7 @@ function main() {
     .filter(Boolean)
     .map((line) => JSON.parse(line))
   const { paths, truncated } = collectPaths(files)
-  const protectedFiles = paths.filter(isProtected)
+  const protectedFiles = paths.filter((p) => isProtectedPath(p))
   if (truncated) {
     protectedFiles.push(`(file list may be truncated at ${MAX_PR_FILES} files)`)
   }

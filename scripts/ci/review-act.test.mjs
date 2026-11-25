@@ -1,13 +1,17 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { formatAutoMeta, parseAutoMeta } from "../../lib/auto-meta.mjs"
 import {
+  PROTECTED_PATHS,
   buildFixIssue,
   buildNeedsHumanComment,
   collectPaths,
   countPriorRounds,
   decideReviewAction,
+  isProtectedPath,
   isSuperseded,
   mapMergeable,
+  parseProtectedPaths,
   parseVerdict,
   shouldDisarmAutoMerge,
   touchesProtectedPath,
@@ -56,6 +60,46 @@ describe("touchesProtectedPath", () => {
     expect(
       touchesProtectedPath([".claude/skills/daily-feature/SKILL.md"])
     ).toBe(false)
+  })
+  it("protects pipeline control code outside .github/", () => {
+    expect(touchesProtectedPath(["scripts/ci/x.mjs"])).toBe(true)
+    expect(touchesProtectedPath(["lib/test-auth.ts"])).toBe(true)
+    expect(touchesProtectedPath(["lib/auto-meta.mjs"])).toBe(true)
+    expect(touchesProtectedPath(["scripts/vercel-build.mjs"])).toBe(true)
+    expect(touchesProtectedPath(["scripts/setup-github.sh"])).toBe(true)
+  })
+  it("does not protect other scripts", () => {
+    expect(touchesProtectedPath(["scripts/other.mjs"])).toBe(false)
+    expect(touchesProtectedPath(["scripts/ci-other/x.mjs"])).toBe(false)
+  })
+  it("protects the list file itself", () => {
+    expect(isProtectedPath(".github/protected-paths.json")).toBe(true)
+  })
+  it("takes the list as a parameter", () => {
+    expect(touchesProtectedPath(["a/b.ts"], ["a/"])).toBe(true)
+    expect(touchesProtectedPath(["scripts/ci/x.mjs"], ["a/"])).toBe(false)
+  })
+})
+
+describe("PROTECTED_PATHS", () => {
+  it("is loaded from .github/protected-paths.json", () => {
+    const file = parseProtectedPaths(
+      readFileSync(
+        new URL("../../.github/protected-paths.json", import.meta.url),
+        "utf8"
+      )
+    )
+    expect(PROTECTED_PATHS).toEqual(file)
+    expect(PROTECTED_PATHS).toContain(".github/")
+    expect(PROTECTED_PATHS).toContain("scripts/ci/")
+  })
+  it("parseProtectedPaths fails closed on a bad list", () => {
+    expect(() => parseProtectedPaths("[]")).toThrow()
+    expect(() => parseProtectedPaths('{"a":1}')).toThrow()
+    expect(() => parseProtectedPaths('[""]')).toThrow()
+    expect(() => parseProtectedPaths("[1]")).toThrow()
+    expect(() => parseProtectedPaths("nope")).toThrow()
+    expect(parseProtectedPaths('["a/"]')).toEqual(["a/"])
   })
 })
 
