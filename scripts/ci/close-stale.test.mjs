@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { selectStalePrs } from "./close-stale.mjs"
+import { STALE_COMMENT, selectStalePrs } from "./close-stale.mjs"
 
 const now = new Date("2026-11-25T12:00:00Z")
 const pr = (over) => ({
@@ -24,5 +24,8 @@ describe("selectStalePrs", () => {
   })
   it("skips PRs without needs-human", () => {
     expect(selectStalePrs([pr({ labels: [] })], now)).toEqual([])
+  })
+  it("close comment is a single line (passed as a --comment arg)", () => {
+    expect(STALE_COMMENT).not.toMatch(/\n/)
   })
 })
