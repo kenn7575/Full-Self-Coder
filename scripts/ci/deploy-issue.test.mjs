@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { parseAutoMeta } from "../../lib/auto-meta.mjs"
 import {
+  FIREBASE_MARKER_PREFIX,
+  anyHasMarker,
   buildDeployIssue,
   buildFirebaseDeployIssue,
   hasMarker,
@@ -36,6 +38,29 @@ describe("buildFirebaseDeployIssue", () => {
     expect(hasMarker(i.body, sha)).toBe(false)
     expect(parseAutoMeta(i.body)).toMatchObject({ source: "deploy", sha })
     expect(i.labels).toEqual(["auto-fix", "source:deploy"])
+  })
+})
+
+describe("anyHasMarker", () => {
+  const vercel = buildDeployIssue({
+    sha,
+    environment: "production",
+    event: "deployment.error",
+  })
+  const firebase = buildFirebaseDeployIssue({ sha, runUrl: "https://r" })
+  it("does not dedupe across deploy sources", () => {
+    expect(anyHasMarker([vercel], sha, FIREBASE_MARKER_PREFIX)).toBe(false)
+    expect(anyHasMarker([firebase], sha, "deploy-failure")).toBe(false)
+  })
+  it("dedupes within a source", () => {
+    expect(anyHasMarker([vercel, firebase], sha, FIREBASE_MARKER_PREFIX)).toBe(
+      true
+    )
+    expect(anyHasMarker([vercel], sha, "deploy-failure")).toBe(true)
+    expect(anyHasMarker([], sha, "deploy-failure")).toBe(false)
+  })
+  it("firebase issue body uses the CLI marker prefix", () => {
+    expect(hasMarker(firebase.body, sha, FIREBASE_MARKER_PREFIX)).toBe(true)
   })
 })
 
