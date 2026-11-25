@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { formatAutoMeta } from "../../lib/auto-meta.mjs"
-import { gh, isMain, repo, setOutput } from "./lib.mjs"
+import { gh, isMain, isPublishableBranch, repo, setOutput } from "./lib.mjs"
 
 /**
  * Always appends the workflow's auto-meta marker. The last marker wins, so it
@@ -70,15 +70,25 @@ export function prLabels(ctx) {
  * @param {string | undefined} branch
  */
 export function assertPublishableBranch(branch) {
-  if (
-    typeof branch !== "string" ||
-    !branch.startsWith("auto/") ||
-    branch === "auto/"
-  ) {
+  if (!isPublishableBranch(branch)) {
     throw new Error(
       `refusing to publish branch "${branch ?? ""}": it must start with auto/`
     )
   }
+}
+
+/**
+ * A leftover remote branch (e.g. from a closed PR) must not wedge the run:
+ * suffix the run id, or a timestamp when it is unset.
+ * @param {string} branch
+ * @param {boolean} exists the branch already exists on origin
+ * @param {string | undefined} runId GITHUB_RUN_ID
+ * @param {number} [now] epoch ms, used when runId is unset
+ * @returns {string}
+ */
+export function uniqueBranchName(branch, exists, runId, now = Date.now()) {
+  if (!exists) return branch
+  return `${branch}-${runId && String(runId).trim() ? String(runId).trim() : now}`
 }
 
 /** @param {string[]} args @param {string} [cwd] */
@@ -186,13 +196,30 @@ function tryPublishScreenshots(branch, files) {
 }
 
 function main() {
-  const branch = process.env.BRANCH
   const ahead = parseInt(git(["rev-list", "--count", "origin/main..HEAD"]), 10)
   if (!ahead) {
     setOutput("opened", "false")
     return
   }
+  assertPublishableBranch(process.env.BRANCH)
+  const exists =
+    git([
+      "ls-remote",
+      "--heads",
+      "origin",
+      `refs/heads/${process.env.BRANCH}`,
+    ]) !== ""
+  const branch = uniqueBranchName(
+    process.env.BRANCH,
+    exists,
+    process.env.GITHUB_RUN_ID
+  )
   assertPublishableBranch(branch)
+  if (branch !== process.env.BRANCH) {
+    console.log(
+      `::notice::branch ${process.env.BRANCH} already exists on origin; publishing as ${branch}`
+    )
+  }
 
   const read = (p) => (existsSync(p) ? readFileSync(p, "utf8").trim() : "")
   const title = read(".auto/pr-title.txt") || git(["log", "-1", "--pretty=%s"])

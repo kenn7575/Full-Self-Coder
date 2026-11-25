@@ -70,6 +70,30 @@ function normalizeLogin(login) {
 }
 
 /**
+ * The App token can push anywhere, so only `auto/*` branches may be published
+ * or worked on by agents.
+ * @param {string | undefined} branch
+ * @returns {boolean}
+ */
+export function isPublishableBranch(branch) {
+  return (
+    typeof branch === "string" &&
+    branch.startsWith("auto/") &&
+    branch !== "auto/"
+  )
+}
+
+/**
+ * Kill switch, same semantics as the guard: only an explicit "false" (any
+ * case) disables agents; unset means enabled.
+ * @param {string | undefined} value AGENTS_ENABLED
+ * @returns {boolean}
+ */
+export function agentsDisabled(value) {
+  return value?.toLowerCase() === "false"
+}
+
+/**
  * Compare two GitHub logins regardless of bot spelling.
  * @param {string} a
  * @param {string} b

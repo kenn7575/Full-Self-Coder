@@ -5,6 +5,7 @@ import {
   normalizePrBody,
   prLabels,
   rewriteScreenshotLinks,
+  uniqueBranchName,
 } from "./open-pr.mjs"
 
 describe("assertPublishableBranch", () => {
@@ -16,6 +17,34 @@ describe("assertPublishableBranch", () => {
   })
   it("accepts auto/feature/x", () => {
     expect(() => assertPublishableBranch("auto/feature/x")).not.toThrow()
+  })
+})
+
+describe("uniqueBranchName", () => {
+  it("keeps a branch that does not exist yet", () => {
+    expect(uniqueBranchName("auto/feature/x", false, "123")).toBe(
+      "auto/feature/x"
+    )
+  })
+  it("suffixes the run id when the branch exists", () => {
+    expect(uniqueBranchName("auto/feature/x", true, "123")).toBe(
+      "auto/feature/x-123"
+    )
+  })
+  it("falls back to a timestamp without a run id", () => {
+    expect(uniqueBranchName("auto/fix/7-y", true, undefined, 1700)).toBe(
+      "auto/fix/7-y-1700"
+    )
+    expect(uniqueBranchName("auto/fix/7-y", true, " ", 1700)).toBe(
+      "auto/fix/7-y-1700"
+    )
+  })
+  it("renamed branch is still publishable", () => {
+    expect(() =>
+      assertPublishableBranch(
+        uniqueBranchName("auto/refactor/2026-47", true, "9")
+      )
+    ).not.toThrow()
   })
 })
 

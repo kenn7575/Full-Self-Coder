@@ -1,5 +1,5 @@
 // Close auto PRs that have sat in needs-human for too long.
-import { gh, isMain } from "./lib.mjs"
+import { agentsDisabled, gh, isMain } from "./lib.mjs"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -20,7 +20,14 @@ export function selectStalePrs(prs, now, days = 7) {
     .map((pr) => pr.number)
 }
 
+export const STALE_COMMENT =
+  "Closed after 7 days in needs-human; the roadmap item is reopened for a simpler retry."
+
 function main() {
+  if (agentsDisabled(process.env.AGENTS_ENABLED)) {
+    console.log("AGENTS_ENABLED is false (kill switch): skipping close-stale")
+    return
+  }
   const prs = JSON.parse(
     gh([
       "pr",
@@ -37,11 +44,15 @@ function main() {
   ).map((pr) => ({ ...pr, labels: pr.labels.map((l) => l.name) }))
 
   for (const number of selectStalePrs(prs, new Date())) {
-    gh(["pr", "comment", String(number), "--body-file", "-"], {
-      input:
-        "Closed after 7 days in needs-human; the roadmap item is reopened for a simpler retry.",
-    })
-    gh(["pr", "close", String(number)])
+    // Deleting the branch keeps a later run from colliding with it.
+    gh([
+      "pr",
+      "close",
+      String(number),
+      "--delete-branch",
+      "--comment",
+      STALE_COMMENT,
+    ])
   }
 }
 
