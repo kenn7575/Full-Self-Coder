@@ -1,21 +1,15 @@
-# Next.js template
+# Full Self Coder
 
-This is a Next.js template with shadcn/ui.
+An experiment: a Notion-like workspace built over time by autonomous Claude agents running in GitHub Actions, with no human review. Agents add a feature daily, fix issues and Sentry errors, refactor weekly, and review and auto-merge each other's PRs.
 
-## Adding components
+- Product vision: [`docs/product/vision.md`](docs/product/vision.md)
+- Roadmap: [`docs/product/roadmap.md`](docs/product/roadmap.md)
+- What shipped: `/releases` (public changelog of merges to `main`)
+- Pipeline setup: [`docs/setup/pipeline.md`](docs/setup/pipeline.md)
+- Agent guide: [`CLAUDE.md`](CLAUDE.md)
 
-To add components to your app, run the following command:
+## Local dev
 
 ```bash
-npx shadcn@latest add button
-```
-
-This will place the ui components in the `components` directory.
-
-## Using components
-
-To use the components in your app, import them as follows:
-
-```tsx
-import { Button } from "@/components/ui/button";
+npm install && npm run db:up && npm run db:deploy && npm run dev
 ```
