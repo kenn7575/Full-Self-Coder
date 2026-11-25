@@ -13,10 +13,12 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { formatAutoMeta, parseAutoMeta } from "../../lib/auto-meta.mjs"
+import { formatAutoMeta } from "../../lib/auto-meta.mjs"
 import { gh, isMain, repo, setOutput } from "./lib.mjs"
 
 /**
+ * Always appends the workflow's auto-meta marker. The last marker wins, so it
+ * overrides any marker the agent or the template wrote.
  * @param {string} body
  * @param {{ trigger: string; source?: string; issue?: number; title: string }} ctx
  * @returns {string}
@@ -26,12 +28,10 @@ export function normalizePrBody(body, ctx) {
   if (!/^##\s+Release notes\b/im.test(out)) {
     out = `## Release notes\n- ${ctx.title}\n\n${out}`
   }
-  if (!parseAutoMeta(out)) {
-    const meta = { trigger: ctx.trigger }
-    if (ctx.source) meta.source = ctx.source
-    if (ctx.issue !== undefined) meta.issue = ctx.issue
-    out = `${out.trimEnd()}\n\n${formatAutoMeta(meta)}`
-  }
+  const meta = { trigger: ctx.trigger }
+  if (ctx.source) meta.source = ctx.source
+  if (ctx.issue !== undefined) meta.issue = ctx.issue
+  out = `${out.trimEnd()}\n\n${formatAutoMeta(meta)}`
   if (
     ctx.issue !== undefined &&
     !new RegExp(`\\bFixes #${ctx.issue}\\b`, "i").test(out)

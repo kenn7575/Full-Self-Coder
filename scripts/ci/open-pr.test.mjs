@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { parseAutoMeta } from "../../lib/auto-meta.mjs"
 import {
   assertPublishableBranch,
   normalizePrBody,
@@ -42,6 +43,14 @@ daily-feature
     expect(out.startsWith(releaseNotes)).toBe(true)
     expect(out.match(/## Release notes/g)).toHaveLength(1)
   })
+  it("overrides a marker the agent wrote anyway", () => {
+    const stray = `${body}\n<!-- auto-meta: {"trigger":"fix","source":"sentry","issue":123} -->\n`
+    const out = normalizePrBody(stray, { trigger: "daily-feature", title })
+    expect(
+      out.endsWith('<!-- auto-meta: {"trigger":"daily-feature"} -->')
+    ).toBe(true)
+    expect(parseAutoMeta(out)).toEqual({ trigger: "daily-feature" })
+  })
   it("rewrites the embedded screenshot link", () => {
     expect(rewriteScreenshotLinks(body, "https://raw/x/br")).toContain(
       "![Home at 1280px](https://raw/x/br/home.png)"
@@ -61,10 +70,16 @@ describe("normalizePrBody", () => {
       '<!-- auto-meta: {"trigger":"daily","source":"sentry"} -->'
     )
   })
-  it("keeps existing meta", () => {
-    const body = '## Release notes\n- x\n<!-- auto-meta: {"trigger":"fix"} -->'
-    const out = normalizePrBody(body, ctx)
-    expect(out.match(/auto-meta/g)).toHaveLength(1)
+  it("always appends the workflow meta, which wins over an existing one", () => {
+    const body =
+      '## Release notes\n- x\n<!-- auto-meta: {"trigger":"fix","pr":9} -->'
+    const out = normalizePrBody(body, { ...ctx, source: "sentry", issue: 4 })
+    expect(out.match(/auto-meta/g)).toHaveLength(2)
+    expect(parseAutoMeta(out)).toEqual({
+      trigger: "daily",
+      source: "sentry",
+      issue: 4,
+    })
   })
   it("adds Fixes line for issue", () => {
     expect(normalizePrBody("b", { ...ctx, issue: 7 })).toContain("\nFixes #7")

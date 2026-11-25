@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { parseAutoMeta } from "@/lib/auto-meta.mjs"
+import { normalizePrBody } from "@/scripts/ci/open-pr.mjs"
 
 const mocks = vi.hoisted(() => ({
   pullsList: vi.fn(),
@@ -71,6 +74,35 @@ describe("classifyTrigger", () => {
       trigger: "fix",
       source: "sentry",
       sourceIssue: 12,
+    })
+  })
+})
+
+describe("PR template auto-meta", () => {
+  const template = readFileSync(
+    new URL("../.github/pull_request_template.md", import.meta.url),
+    "utf8"
+  )
+  const staleMarker =
+    '<!-- auto-meta: {"trigger":"fix","source":"sentry","issue":123} -->'
+
+  it("template carries no auto-meta marker", () => {
+    expect(parseAutoMeta(template)).toBeNull()
+  })
+  it("the workflow trigger wins over a marker copied into the body", () => {
+    for (const body of [template, `${template}\n${staleMarker}\n`]) {
+      const out = normalizePrBody(body, {
+        trigger: "daily-feature",
+        title: "feat: x",
+      })
+      expect(classifyTrigger([], parseAutoMeta(out))).toEqual({
+        trigger: "daily-feature",
+      })
+    }
+  })
+  it("a human PR from the template, no labels, is manual", () => {
+    expect(classifyTrigger([], parseAutoMeta(template))).toEqual({
+      trigger: "manual",
     })
   })
 })
