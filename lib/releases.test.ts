@@ -185,6 +185,16 @@ describe("listReleases", () => {
       ],
     })
     const { releases, hasMore } = await listReleases(1)
+    expect(mocks.pullsList).toHaveBeenCalledWith({
+      owner: "o",
+      repo: "r",
+      state: "closed",
+      base: "main",
+      sort: "created",
+      direction: "desc",
+      per_page: 30,
+      page: 1,
+    })
     expect(hasMore).toBe(false)
     expect(releases).toHaveLength(1)
     expect(releases[0]).toMatchObject({
@@ -198,6 +208,23 @@ describe("listReleases", () => {
     expect(releases[0].shortSha).toHaveLength(7)
     expect(mocks.listDeploymentStatuses).toHaveBeenCalledWith(
       expect.objectContaining({ deployment_id: 2 })
+    )
+  })
+
+  it("orders merged PRs in the page by merged_at, newest first", async () => {
+    mocks.pullsList.mockResolvedValue({
+      data: [
+        pr({ number: 1, merged_at: "2026-01-01T00:00:00Z" }),
+        pr({ number: 2, merged_at: "2026-01-05T00:00:00Z" }),
+        pr({ number: 3, merged_at: null }),
+        pr({ number: 4, merged_at: "2026-01-03T00:00:00Z" }),
+      ],
+    })
+    mocks.listDeployments.mockResolvedValue({ data: [] })
+    const { releases } = await listReleases(2)
+    expect(releases.map((r) => r.prNumber)).toEqual([2, 4, 1])
+    expect(mocks.pullsList).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: "created", page: 2 })
     )
   })
 

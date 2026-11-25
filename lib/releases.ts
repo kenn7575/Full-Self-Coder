@@ -137,17 +137,20 @@ export async function listReleases(
 ): Promise<{ releases: Release[]; hasMore: boolean }> {
   const octokit = getGitHubClient()
   const { owner, repo } = getRepoCoords()
+  // Sort by creation: `updated` reorders PRs between page requests (any
+  // comment or label bumps them), which skips or repeats entries when paging.
   const { data } = await octokit.rest.pulls.list({
     owner,
     repo,
     state: "closed",
     base: "main",
-    sort: "updated",
+    sort: "created",
     direction: "desc",
     per_page: PER_PAGE,
     page,
   })
 
+  // Within the page, show merges newest first.
   const merged = data
     .filter((pr) => pr.merged_at)
     .sort((a, b) => Date.parse(b.merged_at!) - Date.parse(a.merged_at!))
