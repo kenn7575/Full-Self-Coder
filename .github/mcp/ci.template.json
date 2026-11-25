@@ -1,0 +1,25 @@
+﻿{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "@playwright/mcp@0.0.86",
+        "--headless",
+        "--isolated",
+        "--browser",
+        "chromium",
+        "--viewport-size",
+        "1280x720",
+        "--output-dir",
+        ".auto/screenshots"
+      ]
+    },
+    "sentry": {
+      "type": "http",
+      "url": "https://mcp.sentry.dev/mcp/kennikdk/full-self-coder",
+      "headers": {
+        "Authorization": "Sentry-Bearer ${SENTRY_MCP_TOKEN}"
+      }
+    }
+  }
+}
