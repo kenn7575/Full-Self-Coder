@@ -15,7 +15,7 @@ Rules:
 
 ## Steps
 
-1. Prepare: create the directory by writing an empty `.auto/screenshots/.gitkeep` with the Write tool. Make port 3000 free: run `pkill -f "next"` (it is fine if nothing matches), then `curl -s -o /dev/null http://localhost:3000`, which must fail.
+1. Prepare: create the directory by writing an empty `.auto/screenshots/.gitkeep` with the Write tool. Make port 3000 free: run `pkill -f "[n]ext dev"` and `pkill -f "[n]ext-server"` (fine if nothing matches; the brackets stop the pattern matching your own shell), then `curl -s -o /dev/null http://localhost:3000`, which must fail.
 2. Start the server (one command, run in the background):
    `npm run dev > .auto/dev.log 2>&1 &`
 3. Wait for it, max 120s, with a single call:
@@ -29,12 +29,12 @@ Rules:
 6. Exercise the changed UI at both sizes. For each changed screen or flow, at 1280x720 then 375x812 (`browser_resize`):
    - Navigate to it and perform the real flow (`browser_click`, `browser_type`, keyboard for keyboard-first features).
    - Check the result with `browser_snapshot`, not only the pixels.
-   - `browser_take_screenshot` with filename `.auto/screenshots/<slug>-1280.png` or `<slug>-375.png`. Use a descriptive kebab-case `<slug>` per screen or state, for example `page-tree-expanded-1280.png`. At least one screenshot per size.
+   - `browser_take_screenshot` with a BARE filename: `<slug>-1280.png` or `<slug>-375.png`, never a path. The MCP server's output dir is already `.auto/screenshots`, so a path would nest. Use a descriptive kebab-case `<slug>` per screen or state, for example `page-tree-expanded-1280.png`. At least one screenshot per size. Then Glob `.auto/screenshots/<file>` to confirm each file exists.
 7. Check for errors:
    - `browser_console_messages` (errors only): none that your change caused.
    - Grep tool on `.auto/dev.log` for `error|warn` (case-insensitive): none that your change caused.
    - Fix real problems and repeat from step 6. Note unrelated pre-existing noise in the PR body instead of fixing it.
-8. Stop the server: `pkill -f "next"`, then `curl -s -o /dev/null http://localhost:3000` must fail. If it still answers, run `pkill -f "next"` again.
+8. Stop the server: `pkill -f "[n]ext dev"` and `pkill -f "[n]ext-server"`, then `curl -s -o /dev/null http://localhost:3000` must fail. If it still answers, repeat both.
 9. Report in the PR body under "What changed / How it was verified": flows exercised, sizes, console/log result, and embed screenshots as `![alt](screenshots/<slug>-1280.png)`. Paths in the body are relative to `.auto/`, never `.auto/screenshots/...`.
 
 ## Notes
