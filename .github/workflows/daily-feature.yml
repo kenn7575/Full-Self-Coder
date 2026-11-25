@@ -16,10 +16,9 @@ jobs:
     name: feature
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # GITHUB_TOKEN is read-only here; publishing uses the app_publish token.
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
+      contents: read
       actions: read
       id-token: write
     services:
@@ -50,15 +49,22 @@ jobs:
       FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
       FIREBASE_STORAGE_EMULATOR_HOST: 127.0.0.1:9199
     steps:
+      # Agent token, scoped at creation (installation tokens ignore job
+      # permissions): the agent can read code and open issues, but can never
+      # push, merge or edit PRs.
       - id: app
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.APP_ID }}
+          app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: read
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
+          persist-credentials: false
       - name: Configure git identity
         env:
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
@@ -84,7 +90,8 @@ jobs:
         uses: ./.github/actions/agent-setup
         with:
           sentry-mcp-token: ${{ secrets.SENTRY_MCP_TOKEN }}
-      - if: steps.guard.outputs.run == 'true'
+      - id: agent
+        if: steps.guard.outputs.run == 'true'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -112,13 +119,34 @@ jobs:
           if [ -f .auto/abandoned.md ]; then
             cat .auto/abandoned.md >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Report failed agent run
+        if: always() && steps.guard.outputs.run == 'true' && steps.agent.outcome != 'success'
+        env:
+          OUTCOME: ${{ steps.agent.outcome }}
+        run: |
+          echo "Agent step outcome: ${OUTCOME:-not run}. Nothing was published; the next run retries." >> "$GITHUB_STEP_SUMMARY"
+      # Publishing token: minted only after the agent succeeded, so the agent
+      # never holds a write token.
+      - id: app_publish
+        if: steps.guard.outputs.run == 'true' && steps.agent.outcome == 'success' && !cancelled()
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
       - id: pr
         name: Open PR
-        if: steps.guard.outputs.run == 'true' && !cancelled()
+        if: steps.guard.outputs.run == 'true' && steps.agent.outcome == 'success' && !cancelled()
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ steps.app_publish.outputs.token }}
+          PUBLISH_TOKEN: ${{ steps.app_publish.outputs.token }}
           PR_TRIGGER: daily-feature
         run: |
+          # Run the publish script as it is on main, not the agent's copy.
+          trusted="$RUNNER_TEMP/trusted"
+          mkdir -p "$trusted"
+          git archive "$GITHUB_SHA" scripts/ci lib/auto-meta.mjs | tar -x -C "$trusted"
+          git config core.hooksPath /dev/null
+          git remote set-url origin "https://x-access-token:${PUBLISH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           BRANCH="$(git branch --show-current)"
           export BRANCH
-          node scripts/ci/open-pr.mjs
+          node "$trusted/scripts/ci/open-pr.mjs"

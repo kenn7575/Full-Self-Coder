@@ -16,10 +16,9 @@ jobs:
     if: github.event.label.name == 'auto-fix'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # GITHUB_TOKEN is read-only here; publishing uses the app_publish token.
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
+      contents: read
       actions: read
       id-token: write
     services:
@@ -50,15 +49,22 @@ jobs:
       FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
       FIREBASE_STORAGE_EMULATOR_HOST: 127.0.0.1:9199
     steps:
+      # Agent token, scoped at creation (installation tokens ignore job
+      # permissions): the agent can read code and open issues, but can never
+      # push, merge or edit PRs.
       - id: app
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.APP_ID }}
+          app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: read
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
+          persist-credentials: false
       - name: Configure git identity
         env:
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
@@ -79,6 +85,14 @@ jobs:
           RUN: ${{ steps.guard.outputs.run }}
           REASON: ${{ steps.guard.outputs.reason }}
         run: echo "guard run=${RUN} (${REASON})" >> "$GITHUB_STEP_SUMMARY"
+      - name: Report guard block
+        if: steps.guard.outputs.run == 'false'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          REASON: ${{ steps.guard.outputs.reason }}
+        run: |
+          gh issue comment "$ISSUE" --body "The fix run did not start: ${REASON}. The weekly janitor retries idle auto-fix issues once the block clears; re-applying the auto-fix label also retries."
       - id: ctx
         name: Resolve fix context
         if: steps.guard.outputs.run == 'true'
@@ -121,65 +135,96 @@ jobs:
           path: .auto/
           include-hidden-files: true
           if-no-files-found: ignore
+      # Publishing token: minted after the agent finished. Also minted when the
+      # agent failed, so the failure reports below can label the PR; nothing
+      # is pushed unless the agent succeeded.
+      - id: app_publish
+        if: always() && steps.guard.outputs.run == 'true' && steps.ctx.outputs.trusted == 'true'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
       - name: Push fix to PR branch
         if: steps.guard.outputs.run == 'true' && steps.ctx.outputs.trusted == 'true' && steps.ctx.outputs.mode == 'pr' && !cancelled()
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ steps.app_publish.outputs.token }}
+          PUBLISH_TOKEN: ${{ steps.app_publish.outputs.token }}
           PR_BRANCH: ${{ steps.ctx.outputs.pr_branch }}
           PR: ${{ steps.ctx.outputs.pr }}
           ISSUE: ${{ github.event.issue.number }}
           AGENT_OUTCOME: ${{ steps.agent.outcome }}
         run: |
-          ahead="$(git rev-list --count "origin/${PR_BRANCH}..HEAD")"
-          if [ "$ahead" -gt 0 ]; then
-            git push origin "HEAD:${PR_BRANCH}"
-          fi
+          # Partial work is never pushed: only a successful agent run publishes.
           if [ -f .auto/fix-failed.md ]; then
-            echo "fix-failed.md present; failure handling follows"
-          elif [ "$ahead" -gt 0 ] && [ "$AGENT_OUTCOME" = success ]; then
-            gh issue close "$ISSUE" --comment "Pushed fix to #${PR}"
-          elif [ "$ahead" -gt 0 ]; then
-            gh issue comment "$ISSUE" --body "The agent did not finish; pushed partial commits to #${PR}."
-            gh issue edit "$ISSUE" --add-label needs-human
+            echo "fix-failed.md present; nothing pushed, failure handling follows"
+          elif [ "$AGENT_OUTCOME" != success ]; then
+            echo "agent outcome ${AGENT_OUTCOME:-not run}; nothing pushed, failure handling follows"
           else
-            gh issue comment "$ISSUE" --body "The agent made no changes."
-            gh issue edit "$ISSUE" --add-label needs-human
+            ahead="$(git rev-list --count "origin/${PR_BRANCH}..HEAD")"
+            if [ "$ahead" -gt 0 ]; then
+              git config core.hooksPath /dev/null
+              git remote set-url origin "https://x-access-token:${PUBLISH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+              git push origin "HEAD:${PR_BRANCH}"
+              gh issue close "$ISSUE" --comment "Pushed fix to #${PR}"
+            else
+              gh issue comment "$ISSUE" --body "The agent made no changes, so nothing was pushed to #${PR}."
+              gh issue edit "$ISSUE" --add-label needs-human
+              gh pr edit "$PR" --add-label needs-human
+            fi
           fi
       - id: pr
         name: Open PR
-        if: steps.guard.outputs.run == 'true' && steps.ctx.outputs.trusted == 'true' && steps.ctx.outputs.mode == 'standalone' && !cancelled()
+        if: steps.guard.outputs.run == 'true' && steps.ctx.outputs.trusted == 'true' && steps.ctx.outputs.mode == 'standalone' && steps.agent.outcome == 'success' && !cancelled()
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ steps.app_publish.outputs.token }}
+          PUBLISH_TOKEN: ${{ steps.app_publish.outputs.token }}
           PR_TRIGGER: fix
           PR_SOURCE: ${{ steps.ctx.outputs.source }}
           PR_ISSUE: ${{ github.event.issue.number }}
         run: |
+          # Run the publish script as it is on main, not the agent's copy.
+          trusted="$RUNNER_TEMP/trusted"
+          mkdir -p "$trusted"
+          git archive "$GITHUB_SHA" scripts/ci lib/auto-meta.mjs | tar -x -C "$trusted"
+          git config core.hooksPath /dev/null
+          git remote set-url origin "https://x-access-token:${PUBLISH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           BRANCH="$(git branch --show-current)"
           export BRANCH
-          node scripts/ci/open-pr.mjs
+          node "$trusted/scripts/ci/open-pr.mjs"
       - name: Report fix failure
         if: steps.guard.outputs.run == 'true' && steps.ctx.outputs.trusted == 'true' && !cancelled()
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ steps.app_publish.outputs.token || steps.app.outputs.token }}
           ISSUE: ${{ github.event.issue.number }}
           MODE: ${{ steps.ctx.outputs.mode }}
+          PR: ${{ steps.ctx.outputs.pr }}
+          AGENT_OUTCOME: ${{ steps.agent.outcome }}
+          PR_OUTCOME: ${{ steps.pr.outcome }}
           OPENED: ${{ steps.pr.outputs.opened }}
         run: |
           if [ -f .auto/fix-failed.md ]; then
             gh issue comment "$ISSUE" --body-file .auto/fix-failed.md
             gh issue edit "$ISSUE" --add-label needs-human
-          elif [ "$MODE" = standalone ] && [ "$OPENED" != true ]; then
+            if [ "$MODE" = pr ] && [ -n "$PR" ]; then
+              gh pr edit "$PR" --add-label needs-human
+            fi
+          elif [ "$MODE" = standalone ] && [ "$AGENT_OUTCOME" = success ] && [ "$PR_OUTCOME" = success ] && [ "$OPENED" != true ]; then
             gh issue comment "$ISSUE" --body "The agent produced no changes, so no PR was opened."
             gh issue edit "$ISSUE" --add-label needs-human
           fi
       - name: Report failed or cancelled run
         if: always() && steps.ctx.outputs.trusted == 'true' && (failure() || cancelled())
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ steps.app_publish.outputs.token || steps.app.outputs.token }}
           ISSUE: ${{ github.event.issue.number }}
+          MODE: ${{ steps.ctx.outputs.mode }}
+          PR: ${{ steps.ctx.outputs.pr }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ ! -f .auto/fix-failed.md ]; then
-            gh issue comment "$ISSUE" --body "The fix run failed or was cancelled: ${RUN_URL}"
+            gh issue comment "$ISSUE" --body "The fix run failed or was cancelled, so nothing was published: ${RUN_URL}"
           fi
           gh issue edit "$ISSUE" --add-label needs-human
+          if [ "$MODE" = pr ] && [ -n "$PR" ]; then
+            gh pr edit "$PR" --add-label needs-human
+          fi
