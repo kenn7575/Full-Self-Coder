@@ -44,3 +44,10 @@ next-env.d.ts
 
 # Sentry Config File
 .env.sentry-build-plugin
+
+# self-coding pipeline / test artifacts
+.auto/
+/test-results/
+/playwright-report/
+/e2e/.auth/
+.playwright-mcp/

@@ -1,0 +1,13 @@
+[
+  ".github/",
+  ".claude/settings.json",
+  ".claude/skills/review-pr/",
+  "firestore.rules",
+  "storage.rules",
+  "firebase.json",
+  "scripts/ci/",
+  "scripts/vercel-build.mjs",
+  "scripts/setup-github.sh",
+  "lib/auto-meta.mjs",
+  "lib/test-auth.ts"
+]

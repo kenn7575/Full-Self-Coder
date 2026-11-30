@@ -1,0 +1,83 @@
+name: Agent setup
+description: Postgres migrations, Node deps, Playwright, Firebase emulators and MCP config for agent jobs
+inputs:
+  db:
+    description: Apply prisma migrations
+    default: "true"
+  browsers:
+    description: Install Playwright chromium (test runner and MCP)
+    default: "true"
+  emulators:
+    description: Install Java and start Firebase emulators
+    default: "true"
+  mcp:
+    description: Render the MCP config file
+    default: "true"
+  sentry-mcp-token:
+    description: Token for the Sentry MCP server
+    default: ""
+outputs:
+  mcp-config:
+    description: Path to the rendered MCP config (empty when mcp is false)
+    value: ${{ steps.mcp.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: npm
+    - name: Install dependencies
+      shell: bash
+      run: npm ci
+    - if: inputs.emulators == 'true'
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "21"
+    - name: Apply migrations
+      if: inputs.db == 'true'
+      shell: bash
+      run: npx prisma migrate deploy
+    - name: Install Playwright browsers
+      if: inputs.browsers == 'true'
+      shell: bash
+      run: |
+        npx playwright install --with-deps chromium
+        npx @playwright/mcp@0.0.86 install-browser chromium
+    - name: Start Firebase emulators
+      if: inputs.emulators == 'true'
+      shell: bash
+      run: |
+        nohup npm run firebase:emulators > "$RUNNER_TEMP/emulators.log" 2>&1 &
+        emulators_pid=$!
+        for i in $(seq 1 90); do
+          if ! kill -0 "$emulators_pid" 2>/dev/null; then
+            echo "Emulators process exited early"
+            cat "$RUNNER_TEMP/emulators.log"
+            exit 1
+          fi
+          ready=true
+          for port in 8080 9099 9199; do
+            if ! (echo > /dev/tcp/127.0.0.1/$port) 2>/dev/null; then
+              ready=false
+            fi
+          done
+          if [ "$ready" = true ]; then
+            echo "Emulators ready after ${i}s"
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "Emulators did not start within 90s"
+        cat "$RUNNER_TEMP/emulators.log"
+        exit 1
+    - name: Render MCP config
+      id: mcp
+      if: inputs.mcp == 'true'
+      shell: bash
+      env:
+        SENTRY_MCP_TOKEN: ${{ inputs.sentry-mcp-token }}
+      run: |
+        envsubst '${SENTRY_MCP_TOKEN}' < .github/mcp/ci.template.json > "$RUNNER_TEMP/mcp.json"
+        echo "path=$RUNNER_TEMP/mcp.json" >> "$GITHUB_OUTPUT"

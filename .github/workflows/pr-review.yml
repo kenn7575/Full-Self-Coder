@@ -1,0 +1,172 @@
+name: PR review
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: next_app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/next_app?schema=public
+      BETTER_AUTH_SECRET: ci-only-secret-0123456789abcdef0123456789abcdef
+      BETTER_AUTH_URL: http://localhost:3000
+      GITHUB_CLIENT_ID: ci-dummy
+      GITHUB_CLIENT_SECRET: ci-dummy
+      E2E_AUTH_ENABLED: "true"
+      NEXT_PUBLIC_FIREBASE_EMULATORS: "true"
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: demo-fsc
+      GCLOUD_PROJECT: demo-fsc
+      FIRESTORE_EMULATOR_HOST: 127.0.0.1:8080
+      FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
+      FIREBASE_STORAGE_EMULATOR_HOST: 127.0.0.1:9199
+    steps:
+      - uses: actions/checkout@v4
+      - id: setup
+        uses: ./.github/actions/agent-setup
+        with:
+          mcp: "false"
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:rules
+      - run: npm run build
+      - run: E2E_SKIP_BUILD=1 npm run test:e2e
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+
+  review:
+    name: review
+    needs: checks
+    if: ${{ !cancelled() && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'needs-human') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+      id-token: write
+    outputs:
+      verdict: ${{ steps.claude.outputs.structured_output }}
+      guard_run: ${{ steps.guard.outputs.run }}
+    steps:
+      # Checkout and guard need no App token (the repo is public), so they run
+      # first: any later failure (token, setup, review) reaches act as a
+      # failed review and becomes needs-human instead of a silent stall.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: guard
+        name: Guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGENTS_ENABLED: ${{ vars.AGENTS_ENABLED }}
+          AGENT_DAILY_RUN_CAP: ${{ vars.AGENT_DAILY_RUN_CAP }}
+          GUARD_ENFORCE_CAP: "false"
+        run: node scripts/ci/guard.mjs
+      - name: Guard result
+        env:
+          RUN: ${{ steps.guard.outputs.run }}
+          REASON: ${{ steps.guard.outputs.reason }}
+        run: echo "guard run=${RUN} (${REASON})" >> "$GITHUB_STEP_SUMMARY"
+      # Scoped at creation: installation tokens ignore job permissions, so this
+      # is the hard stop that keeps the reviewer from merging.
+      - id: app
+        if: steps.guard.outputs.run == 'true'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+          permission-issues: read
+      - id: setup
+        if: steps.guard.outputs.run == 'true'
+        uses: ./.github/actions/agent-setup
+        with:
+          db: "false"
+          browsers: "false"
+          emulators: "false"
+          sentry-mcp-token: ${{ secrets.SENTRY_MCP_TOKEN }}
+      - id: claude
+        if: steps.guard.outputs.run == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ vars.AUTOMATION_BOT_LOGIN }}
+          plugin_marketplaces: https://github.com/anthropics/claude-plugins-official.git
+          plugins: superpowers@claude-plugins-official
+          settings: .github/claude/review-settings.json
+          prompt: /review-pr pr=${{ github.event.pull_request.number }} checks=${{ needs.checks.result }}
+          claude_args: |
+            --model ${{ vars.CLAUDE_MODEL || 'claude-opus-5-5' }}
+            --max-turns 60
+            --mcp-config ${{ steps.setup.outputs.mcp-config }}
+            --json-schema '{"type":"object","required":["verdict","summary","findings"],"additionalProperties":false,"properties":{"verdict":{"type":"string","enum":["approve","request_changes"]},"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","required":["severity","file","title","detail"],"additionalProperties":false,"properties":{"severity":{"type":"string","enum":["blocker","major","minor"]},"file":{"type":"string"},"line":{"type":"integer"},"title":{"type":"string"},"detail":{"type":"string"},"fix_hint":{"type":"string"}}}}}}'
+
+  act:
+    name: act
+    needs: [checks, review]
+    if: ${{ !cancelled() && needs.review.result != 'skipped' && needs.review.outputs.guard_run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ steps.app.outputs.token }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Act on verdict
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          STRUCTURED_OUTPUT: ${{ needs.review.outputs.verdict }}
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          REVIEW_RESULT: ${{ needs.review.result }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BOT_LOGIN: ${{ vars.AUTOMATION_BOT_LOGIN }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_ACTIONS_TOKEN: ${{ github.token }}
+        run: node scripts/ci/review-act.mjs

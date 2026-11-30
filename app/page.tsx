@@ -1,3 +1,5 @@
+import Link from "next/link"
+
 import { AuthStatus } from "@/components/auth/auth-status"
 
 export default function Page() {
@@ -11,6 +13,12 @@ export default function Page() {
           </p>
         </div>
         <AuthStatus />
+        <Link
+          href="/releases"
+          className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+        >
+          See what the agents shipped
+        </Link>
         <div className="font-mono text-xs text-muted-foreground">
           (Press <kbd>d</kbd> to toggle dark mode)
         </div>

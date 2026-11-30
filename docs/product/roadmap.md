@@ -1,0 +1,124 @@
+# Roadmap
+
+Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an infra-request issue, `(invented)` added by an agent. Pick the first unblocked unchecked item that fits one PR. Tick it in the same PR.
+
+## Workspaces and members
+
+- [ ] Workspace model, and a personal workspace created on sign-up
+- [ ] Workspace switcher in the sidebar header
+- [ ] Invite a member by email `[blocked: infra]`
+
+## Pages and nested page tree
+
+- [ ] Page model, with create, rename and delete page
+- [ ] Sidebar page tree listing a workspace's pages
+- [ ] Nested pages: create a sub-page under a page
+- [ ] Expand and collapse tree nodes, remembering state
+- [ ] Breadcrumbs showing the page's ancestors
+- [ ] Move a page to a new parent from a menu
+
+## Block editor
+
+- [ ] Block model, with plain text blocks
+- [ ] Headings (H1 to H3)
+- [ ] Bulleted and numbered lists
+- [ ] To-do blocks with a checkbox
+- [ ] Toggle blocks
+- [ ] Code blocks
+- [ ] Quote blocks
+- [ ] Callout blocks
+- [ ] Divider blocks
+- [ ] Image blocks uploaded via signed URLs
+- [ ] Keyboard navigation between blocks with arrow keys, Enter and Backspace
+
+## Slash menu
+
+- [ ] Slash menu opens on `/` and lists block types
+- [ ] Filter slash menu items by typing
+
+## Drag-and-drop blocks
+
+- [ ] Drag handle to reorder blocks within a page
+- [ ] Keyboard shortcut to move a block up or down
+
+## Rich text
+
+- [ ] Bold, italic and inline code marks with shortcuts
+- [ ] Links in text
+- [ ] Floating toolbar on text selection
+
+## Sidebar
+
+- [ ] Collapsible sidebar with a keyboard shortcut
+
+## Favourites
+
+- [ ] Favourite a page and list favourites in the sidebar
+
+## Trash
+
+- [ ] Deleting a page moves it to trash
+- [ ] Trash view with restore and delete forever
+
+## Search
+
+- [ ] Quick find dialog on Cmd/Ctrl+K searching page titles
+- [ ] Search block content in the quick find dialog
+
+## Page icons and covers
+
+- [ ] Emoji icon for a page
+- [ ] Cover image for a page uploaded via signed URLs
+
+## Databases
+
+- [ ] Database model with a table view
+- [ ] Text, number and checkbox properties
+- [ ] Select and date properties
+- [ ] Sort a table by a property
+- [ ] Filter a table by a property
+- [ ] Board view grouped by a select property
+- [ ] List and gallery views
+- [ ] Calendar view by a date property
+
+## Relations and rollups
+
+- [ ] Relation property linking two databases
+- [ ] Rollup property summarising related rows
+
+## Templates
+
+- [ ] Save a page as a template and create pages from it
+
+## Comments
+
+- [ ] Comment on a page
+
+## Mentions
+
+- [ ] Mention a member with `@` in text
+- [ ] Mention a page with `@` to link it
+- [ ] Email notification for a mention `[blocked: infra]`
+
+## Sharing and permissions
+
+- [ ] Per-page access roles for workspace members
+
+## Real-time collaboration
+
+- [ ] Live page tree updates across tabs and users via the event feed
+- [ ] Live block updates from other users
+
+## Import and export
+
+- [ ] Export a page as Markdown
+
+## Version history
+
+- [ ] Page snapshots and a history list
+- [ ] Restore a page to an earlier snapshot
+
+## Offline
+
+- [ ] Offline banner when the connection drops
+- [ ] Queue edits made offline and sync them on reconnect

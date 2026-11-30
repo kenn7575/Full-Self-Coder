@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 
 import { GitHubSignInButton } from "@/components/auth/github-sign-in-button"
+import { TestSignInForm } from "@/components/auth/test-sign-in-form"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   Card,
@@ -14,6 +15,8 @@ import {
 } from "@/components/ui/card"
 import { safeCallbackUrl } from "@/lib/redirect"
 import { getSession } from "@/lib/session"
+import { isTestAuthEnabled } from "@/lib/test-auth"
+import { TEST_USER } from "@/lib/test-user.mjs"
 
 export const metadata: Metadata = {
   title: "Sign in",
@@ -70,6 +73,13 @@ export default async function SignInPage({
           </Alert>
         ) : null}
         <GitHubSignInButton callbackUrl={callbackUrl} />
+        {isTestAuthEnabled() ? (
+          <TestSignInForm
+            email={TEST_USER.email}
+            password={TEST_USER.password}
+            callbackUrl={callbackUrl}
+          />
+        ) : null}
       </CardContent>
 
       <CardFooter className="justify-center">

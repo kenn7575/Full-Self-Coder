@@ -6,6 +6,10 @@
     },
     "Sentry": {
       "url": "https://mcp.sentry.dev/mcp/kennikdk/full-self-coder"
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp@0.0.86"]
     }
   }
 }
