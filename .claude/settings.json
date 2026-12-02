@@ -44,7 +44,10 @@
       "PowerShell(git check-ignore -v .env .env.sentry-build-plugin)",
       "Bash(git fetch *)",
       "Bash(gh --version)",
-      "Bash(gh auth *)"
+      "Bash(gh auth *)",
+      "mcp__claude_ai_draw_io__get_drawio_reference",
+      "PowerShell([Text.Encoding]::ASCII.GetString\\([Convert]::FromBase64String\\('CiQwMWEyMzZmZi02M2E5LTc4MTAtOTVkMi1kMTgzNDkyYWNhY2ESJHByb2plY3RzL2Z1bGxzZWxmY29kZXIvZGVmYXVsdEJ1Y2tldA=='\\)\\) -replace '[^\\\\x20-\\\\x7e]', ' ')",
+      "mcp__claude_ai_draw_io__create_diagram"
     ]
   }
 }
