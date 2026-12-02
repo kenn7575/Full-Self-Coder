@@ -25,7 +25,26 @@
       "PowerShell($f = Get-Content \"C:\\\\Users\\\\kko\\\\.claude\\\\projects\\\\c--src-repos-FSC-next-app\\\\a3e81bb3-3857-4c04-aa26-3822d393e6f3\\\\tool-results\\\\by8s504q9.txt\" -Raw; \"title ok: \" + \\($f.Contains\\('Sign in · next-app'\\)\\); \"button ok: \" + $f.Contains\\('Continue with GitHub'\\); \"error msg ok: \" + $f.Contains\\('You cancelled the GitHub authorization'\\); $i = $f.IndexOf\\('--- social sign-in POST'\\); $f.Substring\\($i\\))",
       "PowerShell(npx prettier --write \"app/\\(app\\)/dashboard/page.tsx\" \"app/\\(app\\)/layout.tsx\" \"app/\\(auth\\)/layout.tsx\" \"app/\\(auth\\)/sign-in/page.tsx\" app/layout.tsx 2>&1)",
       "PowerShell(Move-Item \"app/\\(app\\)/dashboard\" \"app/\\(app\\)/app\")",
-      "PowerShell(npx prettier --write components/auth/auth-status.tsx \"app/\\(app\\)/app/page.tsx\" \"app/\\(app\\)/app/account-card.tsx\" \"app/\\(app\\)/layout.tsx\" 2>&1)"
+      "PowerShell(npx prettier --write components/auth/auth-status.tsx \"app/\\(app\\)/app/page.tsx\" \"app/\\(app\\)/app/account-card.tsx\" \"app/\\(app\\)/layout.tsx\" 2>&1)",
+      "PowerShell(Get-Content package.json, AGENTS.md, .gitignore, .env.example, .mcp.json, docker-compose.yml, prisma.config.ts; Get-ChildItem -Recurse -File -Path app,components,hooks,lib,prisma,.agents,.claude | Where-Object { $_.FullName -notmatch 'node_modules' } | ForEach-Object { $_.FullName.Replace\\(\\(Get-Location\\).Path + '\\\\', ''\\) })",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "PowerShell(gh repo view kenn7575/Full-Self-Coder --json visibility,defaultBranchRef,mergeCommitAllowed,squashMergeAllowed,autoMergeAllowed,deleteBranchOnMerge 2>&1)",
+      "PowerShell(gh --version)",
+      "WebFetch(domain:docs.sentry.io)",
+      "WebSearch",
+      "WebFetch(domain:github.com)",
+      "PowerShell($d=\"C:\\\\Users\\\\kko\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\8667c622408ef3be\\\\ad8e20a7-deaa-4c4e-80d3-f3241c29b520\\\\scratchpad\\\\dl\"; New-Item -ItemType Directory -Force $d | Out-Null; Invoke-WebRequest https://raw.githubusercontent.com/getsentry/sentry-mcp/main/README.md -OutFile \"$d\\\\sentry-readme.md\" -UseBasicParsing; Invoke-WebRequest https://raw.githubusercontent.com/microsoft/playwright-mcp/main/README.md -OutFile \"$d\\\\pw-readme.md\" -UseBasicParsing; Get-ChildItem $d | Select Name,Length)",
+      "WebFetch(domain:cli.sentry.dev)",
+      "WebFetch(domain:mcp.sentry.dev)",
+      "PowerShell(gh search code \"Sentry-Bearer\" --repo getsentry/sentry-mcp --limit 20 2>&1)",
+      "PowerShell($d=\"C:\\\\Users\\\\kko\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\8667c622408ef3be\\\\ad8e20a7-deaa-4c4e-80d3-f3241c29b520\\\\scratchpad\\\\dl\"; foreach\\($p in @\\(\"issues\",\"issue-alerts\",\"\"\\)\\){ $n= if\\($p\\){$p}else{\"webhooks\"}; try { Invoke-WebRequest \"https://docs.sentry.io/organization/integrations/integration-platform/webhooks/$p.md\".Replace\\(\"/.md\",\".md\"\\) -OutFile \"$d\\\\sentry-$n.md\" -UseBasicParsing } catch { \"fail $p $_\" } }; Get-ChildItem $d | Select Name,Length)",
+      "PowerShell($d=\"C:\\\\Users\\\\kko\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\8667c622408ef3be\\\\ad8e20a7-deaa-4c4e-80d3-f3241c29b520\\\\scratchpad\\\\dl\"; foreach\\($p in @\\(\"webhooks/issues\",\"webhooks/issue-alerts\",\"webhooks\"\\)\\){ $n=$p.Replace\\(\"/\",\"-\"\\); try { Invoke-WebRequest \"https://docs.sentry.io/integrations/integration-platform/$p.md\" -OutFile \"$d\\\\sentry-$n.md\" -UseBasicParsing -MaximumRedirection 5 } catch { \"fail $p $_\" } }; Get-ChildItem $d | Select Name,Length)",
+      "Read(//c/Users/kko/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2/skills/brainstorming/**)",
+      "WebFetch(domain:playwright.dev)",
+      "PowerShell(git check-ignore -v .env .env.sentry-build-plugin)",
+      "Bash(git fetch *)",
+      "Bash(gh --version)",
+      "Bash(gh auth *)"
     ]
   }
 }

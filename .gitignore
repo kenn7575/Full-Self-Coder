@@ -51,3 +51,6 @@ next-env.d.ts
 /playwright-report/
 /e2e/.auth/
 .playwright-mcp/
+
+fullselfcoder-firebase-adminsdk-fbsvc-ad743c57f1.json
+fullselfcoder-4b3f5938d5b7.json
