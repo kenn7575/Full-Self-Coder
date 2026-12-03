@@ -1,3 +1,11 @@
 {
-  "projects": { "default": "demo-fsc" }
+  "projects": { "default": "demo-fsc" },
+  "targets": {
+    "demo-fsc": {
+      "storage": { "main": ["demo-fsc.appspot.com"] }
+    },
+    "fullselfcoder": {
+      "storage": { "main": ["fullselfcoder.firebasestorage.app"] }
+    }
+  }
 }
