@@ -4,6 +4,7 @@ import { nextCookies } from "better-auth/next-js"
 
 import { prisma } from "@/lib/prisma"
 import { isTestAuthEnabled } from "@/lib/test-auth"
+import { createPersonalWorkspaceOnSignUp } from "@/lib/workspaces"
 
 // BETTER_AUTH_SECRET and BETTER_AUTH_URL are read from the environment.
 export const auth = betterAuth({
@@ -19,6 +20,17 @@ export const auth = betterAuth({
 
   // Test-only; never enabled on Vercel (see lib/test-auth.ts).
   emailAndPassword: { enabled: isTestAuthEnabled() },
+
+  databaseHooks: {
+    user: {
+      create: {
+        // Every new user gets a personal workspace.
+        after: async (user) => {
+          await createPersonalWorkspaceOnSignUp(user)
+        },
+      },
+    },
+  },
 
   session: {
     // Cache the session in a signed cookie for 5 minutes to avoid a DB

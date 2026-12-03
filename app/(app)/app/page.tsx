@@ -1,7 +1,12 @@
 import type { Metadata } from "next"
 
 import { AccountCard } from "@/app/(app)/app/account-card"
+import { WorkspacesCard } from "@/app/(app)/app/workspaces-card"
 import { requireUser } from "@/lib/session"
+import {
+  ensurePersonalWorkspace,
+  listWorkspacesForUser,
+} from "@/lib/workspaces"
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -12,6 +17,11 @@ export default async function DashboardPage() {
   const user = await requireUser("/app")
   const firstName = user.name.split(" ")[0] || user.name
 
+  // Sign-up creates the personal workspace; this backfills users who signed
+  // up before workspaces existed or whose sign-up hook failed.
+  await ensurePersonalWorkspace(user)
+  const workspaces = await listWorkspacesForUser(user.id)
+
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-1">
@@ -20,6 +30,7 @@ export default async function DashboardPage() {
           You&apos;re signed in with GitHub.
         </p>
       </div>
+      <WorkspacesCard workspaces={workspaces} />
       <AccountCard />
     </div>
   )

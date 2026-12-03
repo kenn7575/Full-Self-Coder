@@ -7,3 +7,14 @@ test("signed-in user sees the app page", async ({ page }) => {
   await expect(page).toHaveURL(/\/app$/)
   await expect(page.getByText("E2E User").first()).toBeVisible()
 })
+
+test("signed-in user has a personal workspace", async ({ page }) => {
+  await page.goto("/app")
+  const workspaces = page.getByRole("region", { name: "Workspaces" })
+  await expect(workspaces).toBeVisible()
+  const item = workspaces.getByRole("listitem").filter({
+    hasText: "E2E's workspace",
+  })
+  await expect(item).toHaveCount(1)
+  await expect(item).toContainText("Owner")
+})
