@@ -107,6 +107,34 @@ export function resolveDeployment(
   return { status: "pending" }
 }
 
+/**
+ * The Vercel GitHub integration may report a build only as a commit status
+ * (context "Vercel") without creating a GitHub Deployment. Its `target_url`
+ * links to that exact deployment in Vercel.
+ */
+async function lookupVercelCommitStatus(
+  octokit: ReturnType<typeof getGitHubClient>,
+  owner: string,
+  repo: string,
+  sha: string
+): Promise<DeploymentInfo> {
+  const { data: statuses } = await octokit.rest.repos.listCommitStatusesForRef({
+    owner,
+    repo,
+    ref: sha,
+    per_page: 100,
+  })
+  return resolveDeployment(
+    statuses
+      .filter((s) => s.context === "Vercel")
+      .map((s) => ({
+        state: s.state,
+        environment_url: s.target_url,
+        created_at: s.created_at,
+      }))
+  )
+}
+
 async function lookupDeployment(
   octokit: ReturnType<typeof getGitHubClient>,
   owner: string,
@@ -122,7 +150,9 @@ async function lookupDeployment(
   const production = newestFirst(
     deployments.filter((d) => isProductionEnvironment(d.environment))
   )[0]
-  if (!production) return { status: "pending" }
+  if (!production) {
+    return lookupVercelCommitStatus(octokit, owner, repo, sha)
+  }
   const { data: statuses } = await octokit.rest.repos.listDeploymentStatuses({
     owner,
     repo,

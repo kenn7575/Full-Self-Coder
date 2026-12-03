@@ -18,3 +18,13 @@ test("signed-in user has a personal workspace", async ({ page }) => {
   await expect(item).toHaveCount(1)
   await expect(item).toContainText("Owner")
 })
+
+test("app header links to the releases page", async ({ page }) => {
+  await page.goto("/app")
+  const nav = page.getByRole("navigation", { name: "Main" })
+  await nav.getByRole("link", { name: "Releases" }).click()
+  await expect(page).toHaveURL(/\/releases$/)
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Releases" })
+  ).toBeVisible()
+})
