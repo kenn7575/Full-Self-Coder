@@ -55,6 +55,7 @@ Do this before the workflows land on `main` (before merging this branch). An uns
 - [ ] Generate a private key. Add `APP_PRIVATE_KEY` as an Actions secret and the App id as the repository **variable** `APP_ID` (or run the script with `APP_ID=<id>`).
 - [ ] Note its bot login, in the form `<slug>[bot]`, and set the repo variable `AUTOMATION_BOT_LOGIN` (or run the script with `BOT_LOGIN='<slug>[bot]'`).
 - [ ] For the Vercel `/releases` page, also add `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_INSTALLATION_ID` and `GITHUB_REPO=kenn7575/Full-Self-Coder` in Vercel (step 6). The Vercel `GITHUB_APP_*` values duplicate the Actions `APP_ID` / `APP_PRIVATE_KEY` on purpose: they are different runtimes (Vercel app vs. Actions jobs) using the same App.
+- [ ] Optional: add a Vercel access token as `VERCEL_TOKEN` in Vercel so each `/releases` entry links its public `*.vercel.app` deployment. Without it entries say "deployed" with no link, because the Vercel commit status only points at the (private) Vercel dashboard.
 
 ### 2. Claude token
 
