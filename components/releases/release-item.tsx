@@ -1,3 +1,4 @@
+import { deploymentLabel } from "@/components/releases/deployment-label"
 import { Badge } from "@/components/ui/badge"
 import type { Release } from "@/lib/releases"
 
@@ -32,11 +33,7 @@ function DeploymentLink({ deployment }: { deployment: Release["deployment"] }) {
       </a>
     )
   }
-  return (
-    <span>
-      {deployment.status === "failed" ? "deploy failed" : "deploying…"}
-    </span>
-  )
+  return <span>{deploymentLabel(deployment)}</span>
 }
 
 /** One merged PR, rendered as a changelog entry. */

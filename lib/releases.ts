@@ -108,9 +108,64 @@ export function resolveDeployment(
 }
 
 /**
+ * Parses a Vercel dashboard deployment URL
+ * (`https://vercel.com/<team>/<project>/<id>`), as used in the "Vercel"
+ * commit status `target_url`.
+ */
+export function parseVercelDashboardUrl(
+  value: string | null | undefined
+): { team: string; deploymentId: string } | undefined {
+  if (!value) return undefined
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return undefined
+  }
+  if (url.hostname !== "vercel.com") return undefined
+  const parts = url.pathname.split("/").filter(Boolean)
+  if (parts.length !== 3) return undefined
+  const [team, , id] = parts
+  return {
+    team,
+    deploymentId: id.startsWith("dpl_") ? id : `dpl_${id}`,
+  }
+}
+
+/**
+ * Resolves a deployment id to its public `*.vercel.app` URL via the Vercel
+ * API. Needs `VERCEL_TOKEN`; returns undefined when unset or on any failure.
+ */
+async function fetchVercelDeploymentUrl(
+  team: string,
+  deploymentId: string
+): Promise<string | undefined> {
+  const token = process.env.VERCEL_TOKEN
+  if (!token) return undefined
+  try {
+    const res = await fetch(
+      `https://api.vercel.com/v13/deployments/${encodeURIComponent(deploymentId)}?slug=${encodeURIComponent(team)}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    )
+    if (!res.ok) {
+      console.error(`Vercel deployment lookup failed: HTTP ${res.status}`)
+      return undefined
+    }
+    const data = (await res.json()) as { url?: unknown }
+    return typeof data.url === "string" && data.url
+      ? `https://${data.url}`
+      : undefined
+  } catch (error) {
+    console.error("Vercel deployment lookup failed", error)
+    return undefined
+  }
+}
+
+/**
  * The Vercel GitHub integration may report a build only as a commit status
  * (context "Vercel") without creating a GitHub Deployment. Its `target_url`
- * links to that exact deployment in Vercel.
+ * is the Vercel dashboard page, which visitors cannot open, so it is never
+ * exposed; it is resolved to the public deployment URL instead.
  */
 async function lookupVercelCommitStatus(
   octokit: ReturnType<typeof getGitHubClient>,
@@ -124,15 +179,14 @@ async function lookupVercelCommitStatus(
     ref: sha,
     per_page: 100,
   })
-  return resolveDeployment(
-    statuses
-      .filter((s) => s.context === "Vercel")
-      .map((s) => ({
-        state: s.state,
-        environment_url: s.target_url,
-        created_at: s.created_at,
-      }))
-  )
+  const vercel = newestFirst(statuses.filter((s) => s.context === "Vercel"))
+  const { status } = resolveDeployment(vercel)
+  if (status !== "ready") return { status }
+  const dashboard = parseVercelDashboardUrl(vercel[0].target_url)
+  const url =
+    dashboard &&
+    (await fetchVercelDeploymentUrl(dashboard.team, dashboard.deploymentId))
+  return url ? { status, url } : { status }
 }
 
 async function lookupDeployment(

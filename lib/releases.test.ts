@@ -33,6 +33,7 @@ import {
   extractReleaseNotes,
   isProductionEnvironment,
   listReleases,
+  parseVercelDashboardUrl,
   resolveDeployment,
 } from "@/lib/releases"
 
@@ -141,9 +142,30 @@ describe("resolveDeployment", () => {
   })
 })
 
+describe("parseVercelDashboardUrl", () => {
+  it("extracts team slug and deployment id", () => {
+    expect(
+      parseVercelDashboardUrl(
+        "https://vercel.com/my-team/full-self-coder/3Evvpj5GCguMYjsscDXwnWv1m8Fq"
+      )
+    ).toEqual({
+      team: "my-team",
+      deploymentId: "dpl_3Evvpj5GCguMYjsscDXwnWv1m8Fq",
+    })
+  })
+  it("rejects anything that is not a Vercel dashboard deployment URL", () => {
+    expect(parseVercelDashboardUrl(null)).toBeUndefined()
+    expect(parseVercelDashboardUrl("https://x.vercel.app/a/b/c")).toBeUndefined()
+    expect(parseVercelDashboardUrl("https://vercel.com/team")).toBeUndefined()
+    expect(parseVercelDashboardUrl("not a url")).toBeUndefined()
+  })
+})
+
 describe("listReleases", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
     vi.spyOn(console, "error").mockImplementation(() => {})
   })
 
@@ -238,41 +260,81 @@ describe("listReleases", () => {
     expect(releases[0].deployment).toEqual({ status: "pending" })
   })
 
+  const vercelStatuses = {
+    data: [
+      {
+        context: "Vercel",
+        state: "success",
+        target_url: "https://vercel.com/team/app/abc",
+        created_at: "2026-01-02T00:02:00Z",
+      },
+      {
+        context: "Vercel",
+        state: "pending",
+        target_url: "https://vercel.com/team/app/abc",
+        created_at: "2026-01-02T00:01:00Z",
+      },
+      {
+        context: "ci/other",
+        state: "failure",
+        target_url: "https://ci.example/1",
+        created_at: "2026-01-02T00:03:00Z",
+      },
+    ],
+  }
+
   it("falls back to the Vercel commit status when there is no GitHub deployment", async () => {
     // Issue #4: the Vercel integration reports via commit statuses only, so
     // every release showed "deploying…" forever.
+    vi.stubEnv("VERCEL_TOKEN", "")
     mocks.pullsList.mockResolvedValue({ data: [pr({})] })
     mocks.listDeployments.mockResolvedValue({ data: [] })
-    mocks.listCommitStatusesForRef.mockResolvedValue({
-      data: [
-        {
-          context: "Vercel",
-          state: "success",
-          target_url: "https://vercel.com/team/app/abc",
-          created_at: "2026-01-02T00:02:00Z",
-        },
-        {
-          context: "Vercel",
-          state: "pending",
-          target_url: "https://vercel.com/team/app/abc",
-          created_at: "2026-01-02T00:01:00Z",
-        },
-        {
-          context: "ci/other",
-          state: "failure",
-          target_url: "https://ci.example/1",
-          created_at: "2026-01-02T00:03:00Z",
-        },
-      ],
-    })
+    mocks.listCommitStatusesForRef.mockResolvedValue(vercelStatuses)
     const { releases } = await listReleases(1)
     expect(mocks.listCommitStatusesForRef).toHaveBeenCalledWith(
       expect.objectContaining({ owner: "o", repo: "r", ref: sha })
     )
+    // Issue #6: the status target_url is the Vercel dashboard, which visitors
+    // cannot open. Without a Vercel token there is no public URL to link.
+    expect(releases[0].deployment).toEqual({ status: "ready" })
+  })
+
+  it("resolves the Vercel commit status to the public deployment URL", async () => {
+    // Issue #6: link the deployment itself (*.vercel.app), not the dashboard.
+    vi.stubEnv("VERCEL_TOKEN", "tok")
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ url: "app-abc123-team.vercel.app" }), {
+        status: 200,
+      })
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    mocks.pullsList.mockResolvedValue({ data: [pr({})] })
+    mocks.listDeployments.mockResolvedValue({ data: [] })
+    mocks.listCommitStatusesForRef.mockResolvedValue(vercelStatuses)
+    const { releases } = await listReleases(1)
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.vercel.com/v13/deployments/dpl_abc?slug=team",
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: "Bearer tok" }),
+      })
+    )
     expect(releases[0].deployment).toEqual({
       status: "ready",
-      url: "https://vercel.com/team/app/abc",
+      url: "https://app-abc123-team.vercel.app",
     })
+  })
+
+  it("never links the Vercel dashboard when the Vercel API lookup fails", async () => {
+    vi.stubEnv("VERCEL_TOKEN", "tok")
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("nope", { status: 403 }))
+    )
+    mocks.pullsList.mockResolvedValue({ data: [pr({})] })
+    mocks.listDeployments.mockResolvedValue({ data: [] })
+    mocks.listCommitStatusesForRef.mockResolvedValue(vercelStatuses)
+    const { releases } = await listReleases(1)
+    expect(releases[0].deployment).toEqual({ status: "ready" })
   })
 
   it("reports a failed Vercel commit status as failed", async () => {
