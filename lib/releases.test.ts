@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   pullsList: vi.fn(),
   listDeployments: vi.fn(),
   listDeploymentStatuses: vi.fn(),
+  listCommitStatusesForRef: vi.fn(),
 }))
 
 vi.mock("@/lib/github", () => ({
@@ -17,6 +18,7 @@ vi.mock("@/lib/github", () => ({
       repos: {
         listDeployments: mocks.listDeployments,
         listDeploymentStatuses: mocks.listDeploymentStatuses,
+        listCommitStatusesForRef: mocks.listCommitStatusesForRef,
       },
     },
   }),
@@ -231,8 +233,63 @@ describe("listReleases", () => {
   it("marks PR pending when no production deployment", async () => {
     mocks.pullsList.mockResolvedValue({ data: [pr({})] })
     mocks.listDeployments.mockResolvedValue({ data: [] })
+    mocks.listCommitStatusesForRef.mockResolvedValue({ data: [] })
     const { releases } = await listReleases(1)
     expect(releases[0].deployment).toEqual({ status: "pending" })
+  })
+
+  it("falls back to the Vercel commit status when there is no GitHub deployment", async () => {
+    // Issue #4: the Vercel integration reports via commit statuses only, so
+    // every release showed "deploying…" forever.
+    mocks.pullsList.mockResolvedValue({ data: [pr({})] })
+    mocks.listDeployments.mockResolvedValue({ data: [] })
+    mocks.listCommitStatusesForRef.mockResolvedValue({
+      data: [
+        {
+          context: "Vercel",
+          state: "success",
+          target_url: "https://vercel.com/team/app/abc",
+          created_at: "2026-01-02T00:02:00Z",
+        },
+        {
+          context: "Vercel",
+          state: "pending",
+          target_url: "https://vercel.com/team/app/abc",
+          created_at: "2026-01-02T00:01:00Z",
+        },
+        {
+          context: "ci/other",
+          state: "failure",
+          target_url: "https://ci.example/1",
+          created_at: "2026-01-02T00:03:00Z",
+        },
+      ],
+    })
+    const { releases } = await listReleases(1)
+    expect(mocks.listCommitStatusesForRef).toHaveBeenCalledWith(
+      expect.objectContaining({ owner: "o", repo: "r", ref: sha })
+    )
+    expect(releases[0].deployment).toEqual({
+      status: "ready",
+      url: "https://vercel.com/team/app/abc",
+    })
+  })
+
+  it("reports a failed Vercel commit status as failed", async () => {
+    mocks.pullsList.mockResolvedValue({ data: [pr({})] })
+    mocks.listDeployments.mockResolvedValue({ data: [] })
+    mocks.listCommitStatusesForRef.mockResolvedValue({
+      data: [
+        {
+          context: "Vercel",
+          state: "error",
+          target_url: "https://vercel.com/team/app/abc",
+          created_at: "2026-01-02T00:02:00Z",
+        },
+      ],
+    })
+    const { releases } = await listReleases(1)
+    expect(releases[0].deployment).toEqual({ status: "failed" })
   })
 
   it("isolates per-PR lookup failures", async () => {

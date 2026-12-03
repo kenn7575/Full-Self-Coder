@@ -22,9 +22,17 @@ export default async function AppLayout({
       <div className="flex min-h-svh flex-col">
         <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
           <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-6">
-            <Link href="/app" className="text-sm font-medium tracking-tight">
-              next-app
-            </Link>
+            <nav aria-label="Main" className="flex items-center gap-6">
+              <Link href="/app" className="text-sm font-medium tracking-tight">
+                next-app
+              </Link>
+              <Link
+                href="/releases"
+                className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline"
+              >
+                Releases
+              </Link>
+            </nav>
             <UserMenu />
           </div>
         </header>
