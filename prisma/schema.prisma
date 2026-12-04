@@ -96,13 +96,16 @@ model Workspace {
 }
 
 model WorkspaceMember {
-  id          String        @id @default(cuid())
-  workspaceId String
-  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  userId      String
-  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role        WorkspaceRole @default(MEMBER)
-  createdAt   DateTime      @default(now())
+  id           String        @id @default(cuid())
+  workspaceId  String
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role         WorkspaceRole @default(MEMBER)
+  createdAt    DateTime      @default(now())
+  // When the user last switched to this workspace. The most recently opened
+  // membership is the user's active workspace; null until first switched to.
+  lastOpenedAt DateTime?
 
   @@unique([workspaceId, userId])
   @@index([userId])

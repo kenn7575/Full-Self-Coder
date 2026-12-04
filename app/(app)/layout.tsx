@@ -2,10 +2,15 @@ import Link from "next/link"
 
 import { UserMenu } from "@/components/auth/user-menu"
 import { UserProvider } from "@/components/auth/user-provider"
+import { WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher"
 import { requireUser } from "@/lib/session"
+import {
+  ensurePersonalWorkspace,
+  getWorkspaceSwitcherState,
+} from "@/lib/workspaces"
 
 /**
- * Auth gate for everything under app/(app).
+ * Auth gate and app shell for everything under app/(app).
  *
  * The proxy already redirected requests without a session cookie; this is
  * the authoritative check that the session is actually valid. Pages and
@@ -17,28 +22,49 @@ export default async function AppLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   const user = await requireUser()
 
+  // Sign-up creates the personal workspace; this backfills users who signed
+  // up before workspaces existed or whose sign-up hook failed.
+  await ensurePersonalWorkspace(user)
+  const { workspaces, activeWorkspaceId } = await getWorkspaceSwitcherState(
+    user.id
+  )
+
   return (
     <UserProvider user={user}>
-      <div className="flex min-h-svh flex-col">
-        <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
-          <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-6">
-            <nav aria-label="Main" className="flex items-center gap-6">
-              <Link href="/app" className="text-sm font-medium tracking-tight">
-                next-app
-              </Link>
-              <Link
-                href="/releases"
-                className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline"
-              >
-                Releases
-              </Link>
-            </nav>
-            <UserMenu />
-          </div>
-        </header>
-        <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-10">
-          {children}
-        </main>
+      <div className="flex min-h-svh flex-col md:flex-row">
+        <aside
+          aria-label="Sidebar"
+          className="flex shrink-0 flex-col gap-2 border-b bg-sidebar p-2 text-sidebar-foreground md:sticky md:top-0 md:h-svh md:w-60 md:border-r md:border-b-0"
+        >
+          <WorkspaceSwitcher
+            workspaces={workspaces}
+            activeWorkspaceId={activeWorkspaceId}
+          />
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
+            <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-6">
+              <nav aria-label="Main" className="flex items-center gap-6">
+                <Link
+                  href="/app"
+                  className="text-sm font-medium tracking-tight"
+                >
+                  next-app
+                </Link>
+                <Link
+                  href="/releases"
+                  className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline"
+                >
+                  Releases
+                </Link>
+              </nav>
+              <UserMenu />
+            </div>
+          </header>
+          <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-10">
+            {children}
+          </main>
+        </div>
       </div>
     </UserProvider>
   )

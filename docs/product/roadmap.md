@@ -5,7 +5,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 ## Workspaces and members
 
 - [x] Workspace model, and a personal workspace created on sign-up (PR #?)
-- [ ] Workspace switcher in the sidebar header
+- [x] Workspace switcher in the sidebar header (PR #?)
 - [ ] Invite a member by email `[blocked: infra]`
 
 ## Pages and nested page tree
