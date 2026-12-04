@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const upsert = vi.fn()
 const findUnique = vi.fn()
 const findMany = vi.fn()
+const updateMany = vi.fn()
+const create = vi.fn()
 const captureException = vi.fn()
 
 vi.mock("@sentry/nextjs", () => ({
@@ -14,24 +16,33 @@ vi.mock("@/lib/prisma", () => ({
     workspace: {
       upsert: (...args: unknown[]) => upsert(...args),
       findUnique: (...args: unknown[]) => findUnique(...args),
+      create: (...args: unknown[]) => create(...args),
     },
     workspaceMember: {
       findMany: (...args: unknown[]) => findMany(...args),
+      updateMany: (...args: unknown[]) => updateMany(...args),
     },
   },
 }))
 
 import {
   createPersonalWorkspaceOnSignUp,
+  createWorkspace,
   ensurePersonalWorkspace,
+  getWorkspaceSwitcherState,
   listWorkspacesForUser,
+  parseWorkspaceName,
   personalWorkspaceName,
+  pickActiveWorkspaceId,
+  switchWorkspace,
 } from "./workspaces"
 
 beforeEach(() => {
   upsert.mockReset()
   findUnique.mockReset()
   findMany.mockReset()
+  updateMany.mockReset()
+  create.mockReset()
   captureException.mockReset()
 })
 
@@ -124,6 +135,125 @@ describe("listWorkspacesForUser", () => {
       where: { userId: "u1" },
       include: { workspace: true },
       orderBy: { createdAt: "asc" },
+    })
+  })
+})
+
+describe("parseWorkspaceName", () => {
+  it("trims and accepts a normal name", () => {
+    expect(parseWorkspaceName("  Team space ")).toEqual({ name: "Team space" })
+  })
+
+  it("rejects a blank name", () => {
+    expect(parseWorkspaceName("   ")).toEqual({
+      error: "Enter a workspace name.",
+    })
+  })
+
+  it("rejects a non-string value", () => {
+    expect(parseWorkspaceName(null)).toEqual({
+      error: "Enter a workspace name.",
+    })
+  })
+
+  it("rejects a name over 64 characters", () => {
+    expect(parseWorkspaceName("x".repeat(65))).toEqual({
+      error: "Use 64 characters or fewer.",
+    })
+    expect(parseWorkspaceName("x".repeat(64))).toEqual({
+      name: "x".repeat(64),
+    })
+  })
+})
+
+describe("pickActiveWorkspaceId", () => {
+  it("returns null when there are no workspaces", () => {
+    expect(pickActiveWorkspaceId([])).toBeNull()
+  })
+
+  it("falls back to the first workspace when none was opened", () => {
+    expect(
+      pickActiveWorkspaceId([
+        { id: "w1", lastOpenedAt: null },
+        { id: "w2", lastOpenedAt: null },
+      ])
+    ).toBe("w1")
+  })
+
+  it("picks the most recently opened workspace", () => {
+    expect(
+      pickActiveWorkspaceId([
+        { id: "w1", lastOpenedAt: new Date("2026-12-01") },
+        { id: "w2", lastOpenedAt: null },
+        { id: "w3", lastOpenedAt: new Date("2026-12-03") },
+        { id: "w4", lastOpenedAt: new Date("2026-12-02") },
+      ])
+    ).toBe("w3")
+  })
+})
+
+describe("getWorkspaceSwitcherState", () => {
+  it("returns the workspaces and the active one", async () => {
+    findMany.mockResolvedValue([
+      {
+        role: "OWNER",
+        lastOpenedAt: null,
+        workspace: { id: "w1", name: "Ada's workspace" },
+      },
+      {
+        role: "MEMBER",
+        lastOpenedAt: new Date("2026-12-03"),
+        workspace: { id: "w2", name: "Team" },
+      },
+    ])
+
+    await expect(getWorkspaceSwitcherState("u1")).resolves.toEqual({
+      workspaces: [
+        { id: "w1", name: "Ada's workspace", role: "OWNER" },
+        { id: "w2", name: "Team", role: "MEMBER" },
+      ],
+      activeWorkspaceId: "w2",
+    })
+    expect(findMany).toHaveBeenCalledWith({
+      where: { userId: "u1" },
+      include: { workspace: true },
+      orderBy: { createdAt: "asc" },
+    })
+  })
+})
+
+describe("switchWorkspace", () => {
+  it("marks the membership as opened and reports success", async () => {
+    updateMany.mockResolvedValue({ count: 1 })
+    const now = new Date("2026-12-04T10:00:00Z")
+
+    await expect(switchWorkspace("u1", "w2", now)).resolves.toBe(true)
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { userId: "u1", workspaceId: "w2" },
+      data: { lastOpenedAt: now },
+    })
+  })
+
+  it("returns false when the user is not a member", async () => {
+    updateMany.mockResolvedValue({ count: 0 })
+    await expect(switchWorkspace("u1", "other")).resolves.toBe(false)
+  })
+})
+
+describe("createWorkspace", () => {
+  it("creates a workspace owned by the user and makes it active", async () => {
+    const ws = { id: "w9", name: "Team" }
+    create.mockResolvedValue(ws)
+    const now = new Date("2026-12-04T10:00:00Z")
+
+    await expect(createWorkspace("u1", "Team", now)).resolves.toBe(ws)
+    expect(create).toHaveBeenCalledWith({
+      data: {
+        name: "Team",
+        members: {
+          create: { userId: "u1", role: "OWNER", lastOpenedAt: now },
+        },
+      },
     })
   })
 })
