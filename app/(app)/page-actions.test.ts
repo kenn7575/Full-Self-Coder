@@ -1,0 +1,143 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+const requireUser = vi.fn()
+const getWorkspaceSwitcherState = vi.fn()
+const createPage = vi.fn()
+const renamePage = vi.fn()
+const deletePage = vi.fn()
+const refresh = vi.fn()
+const redirect = vi.fn()
+
+vi.mock("@/lib/session", () => ({
+  requireUser: (...args: unknown[]) => requireUser(...args),
+}))
+
+vi.mock("@/lib/workspaces", () => ({
+  getWorkspaceSwitcherState: (...args: unknown[]) =>
+    getWorkspaceSwitcherState(...args),
+}))
+
+vi.mock("@/lib/pages", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/pages")>()),
+  createPage: (...args: unknown[]) => createPage(...args),
+  renamePage: (...args: unknown[]) => renamePage(...args),
+  deletePage: (...args: unknown[]) => deletePage(...args),
+}))
+
+vi.mock("@/lib/prisma", () => ({ prisma: {} }))
+
+vi.mock("next/cache", () => ({
+  refresh: (...args: unknown[]) => refresh(...args),
+}))
+
+vi.mock("next/navigation", () => ({
+  redirect: (...args: unknown[]) => redirect(...args),
+}))
+
+import {
+  createPageAction,
+  deletePageAction,
+  renamePageAction,
+} from "./page-actions"
+
+beforeEach(() => {
+  requireUser.mockReset().mockResolvedValue({ id: "u1", name: "Ada" })
+  getWorkspaceSwitcherState.mockReset().mockResolvedValue({
+    workspaces: [{ id: "w1", name: "Ada's workspace", role: "OWNER" }],
+    activeWorkspaceId: "w1",
+  })
+  createPage.mockReset()
+  renamePage.mockReset()
+  deletePage.mockReset()
+  refresh.mockReset()
+  redirect.mockReset()
+})
+
+describe("createPageAction", () => {
+  it("creates a page in the active workspace and opens it", async () => {
+    createPage.mockResolvedValue({ id: "p1" })
+
+    await createPageAction()
+
+    expect(createPage).toHaveBeenCalledWith("u1", "w1")
+    expect(redirect).toHaveBeenCalledWith("/app/p/p1")
+  })
+
+  it("fails when the user has no workspace", async () => {
+    getWorkspaceSwitcherState.mockResolvedValue({
+      workspaces: [],
+      activeWorkspaceId: null,
+    })
+
+    await expect(createPageAction()).rejects.toThrow("Workspace not found")
+    expect(createPage).not.toHaveBeenCalled()
+  })
+
+  it("fails when the page could not be created", async () => {
+    createPage.mockResolvedValue(null)
+    await expect(createPageAction()).rejects.toThrow("Workspace not found")
+    expect(redirect).not.toHaveBeenCalled()
+  })
+
+  it("requires a signed-in user", async () => {
+    requireUser.mockRejectedValue(new Error("NEXT_REDIRECT"))
+    await expect(createPageAction()).rejects.toThrow("NEXT_REDIRECT")
+    expect(createPage).not.toHaveBeenCalled()
+  })
+})
+
+describe("renamePageAction", () => {
+  it("saves the trimmed title and refreshes", async () => {
+    renamePage.mockResolvedValue(true)
+
+    await expect(renamePageAction("p1", "  Plans ")).resolves.toEqual({})
+    expect(renamePage).toHaveBeenCalledWith("u1", "p1", "Plans")
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it("returns a validation error for an over-long title", async () => {
+    await expect(renamePageAction("p1", "x".repeat(201))).resolves.toEqual({
+      error: "Use 200 characters or fewer.",
+    })
+    expect(renamePage).not.toHaveBeenCalled()
+  })
+
+  it("rejects a page the user cannot see", async () => {
+    renamePage.mockResolvedValue(false)
+    await expect(renamePageAction("p1", "x")).rejects.toThrow(
+      "Page not found"
+    )
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it("rejects a non-string id without touching the database", async () => {
+    await expect(
+      renamePageAction(1 as unknown as string, "x")
+    ).rejects.toThrow("Page not found")
+    expect(renamePage).not.toHaveBeenCalled()
+  })
+})
+
+describe("deletePageAction", () => {
+  it("deletes the page and returns to the dashboard", async () => {
+    deletePage.mockResolvedValue(true)
+
+    await deletePageAction("p1")
+
+    expect(deletePage).toHaveBeenCalledWith("u1", "p1")
+    expect(redirect).toHaveBeenCalledWith("/app")
+  })
+
+  it("rejects a page the user cannot see", async () => {
+    deletePage.mockResolvedValue(false)
+    await expect(deletePageAction("p1")).rejects.toThrow("Page not found")
+    expect(redirect).not.toHaveBeenCalled()
+  })
+
+  it("rejects a non-string id without touching the database", async () => {
+    await expect(deletePageAction(null as unknown as string)).rejects.toThrow(
+      "Page not found"
+    )
+    expect(deletePage).not.toHaveBeenCalled()
+  })
+})

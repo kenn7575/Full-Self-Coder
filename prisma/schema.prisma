@@ -24,6 +24,7 @@ model User {
   accounts          Account[]
   memberships       WorkspaceMember[]
   personalWorkspace Workspace?        @relation("PersonalWorkspace")
+  createdPages      Page[]            @relation("PageCreator")
 
   @@unique([email])
   @@map("user")
@@ -89,7 +90,8 @@ model Workspace {
   personalOwnerId String?           @unique
   personalOwner   User?             @relation("PersonalWorkspace", fields: [personalOwnerId], references: [id], onDelete: Cascade)
   members         WorkspaceMember[]
-  createdAt       DateTime          @default(now())
+  pages           Page[]
+  createdAt      DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 
   @@map("workspace")
@@ -110,4 +112,20 @@ model WorkspaceMember {
   @@unique([workspaceId, userId])
   @@index([userId])
   @@map("workspace_member")
+}
+
+model Page {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  // Empty means untitled; the UI shows "Untitled".
+  title       String    @default("")
+  // Who created the page; set to null if that user is deleted.
+  createdById String?
+  createdBy   User?     @relation("PageCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([workspaceId])
+  @@map("page")
 }
