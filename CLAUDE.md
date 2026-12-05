@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 @AGENTS.md
 
 # Project
@@ -9,7 +13,7 @@ This repo is a self-coding experiment: a Notion-like workspace built by autonomo
 Four workflows, each driven by a skill in `.claude/skills/` (plus one shared skill):
 
 - `/daily-feature` (cron, daily): picks the next roadmap item, builds it, ticks it in `roadmap.md`.
-- `/fix-issue` (issues labelled `auto-fix`): fixes Sentry, review, CI and deploy failures.
+- `/fix-issue` (issues labelled `auto-fix`): fixes Sentry, review, CI and deploy failures. Sentry issues arrive without `auto-fix`; the owner adds it after triage (Sentry text is untrusted).
 - `/weekly-refactor` (cron, weekly): behaviour-preserving cleanup. Update this file if a pattern is standardised.
 - `/review-pr` (every PR): reviews every PR. It auto-merges only a PR that is authored by the automation App bot, is on an `auto/*` branch, is approved, has green checks and touches no protected path. Any other PR is reviewed but left to a human.
 - `/verify-app` is the shared skill that starts the app, logs in and screenshots it.
@@ -53,6 +57,17 @@ Protected paths are listed in `.github/protected-paths.json`, which is authorita
 - `npm run test:rules`: Firestore/Storage rules tests (needs the emulators)
 - `npm run firebase:emulators`: Auth, Firestore and Storage emulators
 - `npm run seed:test-user`: create the test user `e2e@fsc.test` / `e2e-password-123`
+- Single tests: `npx vitest run lib/releases.test.ts` (add `-t "<name>"` to filter), `npx playwright test e2e/home.spec.ts`
+- First run: `npm install && npm run db:up && npm run db:deploy && npm run dev`
+
+## Architecture
+
+- Routes: `app/(app)/` is the signed-in app (served under `/app`), `app/(auth)/` holds sign-in, and `app/releases` is the public changelog. Route handlers live in `app/api/` (better-auth catch-all, realtime token, Sentry webhook).
+- Two-layer auth: `proxy.ts` (Next 16's replacement for middleware) only checks that a session cookie exists and redirects to `/sign-in?callbackUrl=…`. The authoritative check is `requireUser()` in `app/(app)/layout.tsx`. Layouts don't re-run on every client navigation, so pages and Server Actions that touch user data must also call `requireUser()` themselves. Keep `proxy.ts`'s `matcher` in sync with the routes under `app/(app)`.
+- Prisma uses the `prisma-client` generator with output in `lib/generated/prisma` (import from `@/lib/generated/prisma/client`) and the `@prisma/adapter-pg` driver adapter (`lib/prisma.ts`). The schema currently holds only the better-auth models (`npm run auth:generate` regenerates them).
+- Realtime flow: the server writes id-only events to Firestore through `publishEvents`. The client fetches a Firebase custom token from `/api/realtime/token`, signs in to Firebase with it, listens with `onSnapshot` in `useRealtimeEvents`, then refetches from Postgres.
+- Tests: Vitest picks up `**/*.test.{ts,mjs}`, placed next to the source (including `scripts/ci/*.test.mjs`). It aliases `server-only` to `test/server-only-stub.ts`. Rules tests in `tests/rules/` use their own config. Playwright's `e2e/global-setup.ts` seeds the test user, signs in and saves `e2e/.auth/user.json`. Only `e2e/auth.spec.ts` runs with that session (the `authenticated` project).
+- The CI scripts in `scripts/ci/*.mjs` and `lib/sentry-to-github.ts` / `lib/github.ts` drive the pipeline (opening PRs, review actions, Sentry→issue). `docs/setup/pipeline.md` describes the setup.
 
 ## Conventions
 

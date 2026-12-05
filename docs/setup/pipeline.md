@@ -12,7 +12,7 @@ One-time checklist to turn on the self-coding pipeline. Do the steps in order, s
 6. A PR that touches a protected path, or hits the 3-round cap, gets `needs-human` and is never auto-merged. The protected paths are listed in `.github/protected-paths.json`, which is authoritative and protects itself (for example `.github/`, `scripts/ci/` and the Firebase rules). The merge gate reads it from `main`, so a PR cannot change the list it is judged by.
 7. Every week a janitor job labels `auto/*` PRs with no activity for 7 days `needs-human`, and re-applies `auto-fix` to `auto-fix` issues with no activity for 2 days (at most 5 per run, 2 retries per issue, then `needs-human`). `needs-human` `auto/*` PRs that sit for 7 days are closed and their branch deleted.
 8. Agents only run while `AGENTS_ENABLED` is not `false`. It is set to `false` first (step 0) and enabled in step 8.
-9. Failures (Sentry, review, CI, production deploy) open `auto-fix` issues that feed back into step 1.
+9. Failures (review, CI, production deploy) open `auto-fix` issues that feed back into step 1. Sentry errors open `source:sentry` issues without `auto-fix`; the owner adds the label after triage, because anyone with the public DSN can send Sentry events.
 
 ## Emergency stop
 
@@ -70,6 +70,7 @@ Do this before the workflows land on `main` (before merging this branch). An uns
 - [ ] Create a Sentry Internal Integration. Webhook URL `https://<prod-domain>/api/webhooks/sentry`, Alert Rule Action on, `issue` event.
 - [ ] Put its Client Secret in Vercel as `SENTRY_WEBHOOK_SECRET`.
 - [ ] Add an issue alert rule: "A new issue is created", environment `production`, action: this integration.
+- [ ] Put the project's DSN (Project Settings → Client Keys) in Vercel Production as `NEXT_PUBLIC_SENTRY_DSN`. Sentry stays off without it.
 - [ ] Put an auth token for source map upload in Vercel as `SENTRY_AUTH_TOKEN` (optional).
 
 ### 5. Firebase
@@ -109,7 +110,7 @@ Only when all secrets, `APP_ID`, `AUTOMATION_BOT_LOGIN` and step 7 are in place:
 Run this right after step 8; `workflow_dispatch` runs are no-ops while the switch is `false`.
 
 - [ ] Dispatch `daily-feature`. A PR opens, `checks` and the review run, it merges, and the `/releases` entry shows the deployment URL.
-- [ ] Send a Sentry test error in production. A GitHub issue appears, then a fix PR.
+- [ ] Send a Sentry test error in production. A `source:sentry` GitHub issue appears. Add `auto-fix` and a fix PR follows.
 
 ### 10. First-run verification
 

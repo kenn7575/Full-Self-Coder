@@ -1,7 +1,13 @@
 import { withSentryConfig } from "@sentry/nextjs/config"
 import type { NextConfig } from "next"
+import { shouldEnableSentry } from "./lib/sentry-enabled"
 
-const nextConfig: NextConfig = {}
+const nextConfig: NextConfig = {
+  env: {
+    // Inlined into every bundle; read by the Sentry.init calls.
+    SENTRY_ENABLED: String(shouldEnableSentry(process.env)),
+  },
+}
 
 export default withSentryConfig(nextConfig, {
   // For all available options, see:
