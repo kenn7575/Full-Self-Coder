@@ -5,7 +5,11 @@
 import * as Sentry from "@sentry/nextjs"
 
 Sentry.init({
-  dsn: "https://235bfc38c33bf47dc9c9ec96e303c457@o4506763001331712.ingest.us.sentry.io/4512491518230528",
+  // Production only; see lib/sentry-enabled.ts.
+  enabled: process.env.SENTRY_ENABLED === "true",
+
+  // From the environment, never source: see lib/sentry-enabled.ts.
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
 
   // Add optional integrations for additional features
   integrations: [Sentry.replayIntegration()],
