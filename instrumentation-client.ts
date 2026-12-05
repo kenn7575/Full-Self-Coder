@@ -33,4 +33,12 @@ Sentry.init({
   },
 })
 
+// Firebase Analytics: production only; see lib/firebase-analytics-enabled.ts.
+// Imported lazily so the SDK is only fetched when analytics is enabled.
+if (process.env.FIREBASE_ANALYTICS_ENABLED === "true") {
+  import("@/lib/firebase-analytics")
+    .then(({ initAnalytics }) => initAnalytics())
+    .catch((error) => Sentry.captureException(error))
+}
+
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart
