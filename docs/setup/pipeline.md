@@ -79,7 +79,7 @@ Do this before the workflows land on `main` (before merging this branch). An uns
 - [ ] Enable Firestore (native mode) and Storage.
 - [ ] Enable the TTL policy. This is required: the realtime feed's events carry a 24h `expireAt`, and without TTL they pile up.
       `gcloud firestore fields ttls update expireAt --collection-group=events --enable-ttl`
-- [ ] Add the web app config to Vercel as `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID`.
+- [ ] Add the web app config to Vercel as `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID`, and `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID` (Google Analytics; analytics stays off until it is set).
 - [ ] Create a runtime service account (Cloud Datastore User, Storage Object Admin, Service Account Token Creator). Put its JSON, as a single line, in Vercel as `FIREBASE_ADMIN_SERVICE_ACCOUNT`. Also set `FIREBASE_STORAGE_BUCKET` and `GCLOUD_PROJECT` in Vercel.
 - [ ] Create a deploy service account (Firebase Rules Admin). Add its JSON as `FIREBASE_DEPLOY_SERVICE_ACCOUNT`, and the project id as `FIREBASE_PROJECT_ID`, both Actions secrets.
 - [ ] Run `firebase-deploy.yml` once via workflow dispatch to push the rules.
