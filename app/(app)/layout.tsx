@@ -2,6 +2,7 @@ import Link from "next/link"
 
 import { UserMenu } from "@/components/auth/user-menu"
 import { UserProvider } from "@/components/auth/user-provider"
+import { NewPageButton } from "@/components/pages/new-page-button"
 import { WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher"
 import { requireUser } from "@/lib/session"
 import {
@@ -40,6 +41,7 @@ export default async function AppLayout({
             workspaces={workspaces}
             activeWorkspaceId={activeWorkspaceId}
           />
+          <NewPageButton />
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
