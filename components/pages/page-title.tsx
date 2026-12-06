@@ -3,6 +3,7 @@
 import { useId, useState, useTransition } from "react"
 
 import { renamePageAction } from "@/app/(app)/page-actions"
+import { displayPageTitle } from "@/lib/page-title"
 
 /**
  * The page's title as an always-editable heading. Saves on Enter or when
@@ -32,7 +33,7 @@ export function PageTitle({
 
   return (
     <div className="flex flex-col gap-1">
-      <h1 className="sr-only">{title.trim() || "Untitled"}</h1>
+      <h1 className="sr-only">{displayPageTitle(title)}</h1>
       <input
         type="text"
         aria-label="Page title"

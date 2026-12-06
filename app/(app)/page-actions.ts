@@ -3,7 +3,8 @@
 import { refresh } from "next/cache"
 import { redirect } from "next/navigation"
 
-import { createPage, deletePage, parsePageTitle, renamePage } from "@/lib/pages"
+import { parsePageTitle } from "@/lib/page-title"
+import { createPage, deletePage, renamePage } from "@/lib/pages"
 import { requireUser } from "@/lib/session"
 import { getWorkspaceSwitcherState } from "@/lib/workspaces"
 
