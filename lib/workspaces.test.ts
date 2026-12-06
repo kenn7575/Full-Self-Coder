@@ -30,7 +30,6 @@ import {
   createWorkspace,
   ensurePersonalWorkspace,
   getWorkspaceSwitcherState,
-  listWorkspacesForUser,
   parseWorkspaceName,
   personalWorkspaceName,
   pickActiveWorkspaceId,
@@ -117,25 +116,6 @@ describe("createPersonalWorkspaceOnSignUp", () => {
       createPersonalWorkspaceOnSignUp({ id: "u1", name: "Ada" })
     ).resolves.toBeUndefined()
     expect(captureException).toHaveBeenCalledOnce()
-  })
-})
-
-describe("listWorkspacesForUser", () => {
-  it("returns the user's workspaces with their role, oldest first", async () => {
-    findMany.mockResolvedValue([
-      { role: "OWNER", workspace: { id: "w1", name: "Ada's workspace" } },
-      { role: "MEMBER", workspace: { id: "w2", name: "Team" } },
-    ])
-
-    await expect(listWorkspacesForUser("u1")).resolves.toEqual([
-      { id: "w1", name: "Ada's workspace", role: "OWNER" },
-      { id: "w2", name: "Team", role: "MEMBER" },
-    ])
-    expect(findMany).toHaveBeenCalledWith({
-      where: { userId: "u1" },
-      include: { workspace: true },
-      orderBy: { createdAt: "asc" },
-    })
   })
 })
 

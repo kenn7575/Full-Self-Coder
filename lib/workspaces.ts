@@ -63,22 +63,6 @@ export async function createPersonalWorkspaceOnSignUp(user: {
   }
 }
 
-/** Workspaces the user belongs to, oldest membership first. */
-export async function listWorkspacesForUser(
-  userId: string
-): Promise<WorkspaceSummary[]> {
-  const memberships = await prisma.workspaceMember.findMany({
-    where: { userId },
-    include: { workspace: true },
-    orderBy: { createdAt: "asc" },
-  })
-  return memberships.map(({ role, workspace }) => ({
-    id: workspace.id,
-    name: workspace.name,
-    role,
-  }))
-}
-
 export const WORKSPACE_NAME_MAX_LENGTH = 64
 
 /** Validates a user-entered workspace name (e.g. from a form field). */

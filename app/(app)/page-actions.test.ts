@@ -17,14 +17,11 @@ vi.mock("@/lib/workspaces", () => ({
     getWorkspaceSwitcherState(...args),
 }))
 
-vi.mock("@/lib/pages", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/pages")>()),
+vi.mock("@/lib/pages", () => ({
   createPage: (...args: unknown[]) => createPage(...args),
   renamePage: (...args: unknown[]) => renamePage(...args),
   deletePage: (...args: unknown[]) => deletePage(...args),
 }))
-
-vi.mock("@/lib/prisma", () => ({ prisma: {} }))
 
 vi.mock("next/cache", () => ({
   refresh: (...args: unknown[]) => refresh(...args),

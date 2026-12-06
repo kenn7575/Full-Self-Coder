@@ -16,7 +16,8 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { displayPageTitle, type PageSummary } from "@/lib/pages"
+import { displayPageTitle } from "@/lib/page-title"
+import type { PageSummary } from "@/lib/pages"
 
 /** Lists the pages in the active workspace, linking to each. */
 export function PagesCard({ pages }: { pages: PageSummary[] }) {

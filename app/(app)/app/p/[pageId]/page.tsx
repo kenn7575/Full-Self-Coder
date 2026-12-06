@@ -3,11 +3,8 @@ import { notFound } from "next/navigation"
 
 import { PageMenu } from "@/components/pages/page-menu"
 import { PageTitle } from "@/components/pages/page-title"
-import {
-  displayPageTitle,
-  getPageForUser,
-  PAGE_TITLE_MAX_LENGTH,
-} from "@/lib/pages"
+import { displayPageTitle, PAGE_TITLE_MAX_LENGTH } from "@/lib/page-title"
+import { getPageForUser } from "@/lib/pages"
 import { requireUser } from "@/lib/session"
 
 async function loadPage(pageId: string) {
