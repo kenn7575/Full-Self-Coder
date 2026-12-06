@@ -16,6 +16,9 @@ export async function createPageAction() {
     ? await createPage(user.id, activeWorkspaceId)
     : null
   if (!page) throw new Error("Workspace not found")
+  // The sidebar page tree lives in the shared (app) layout, which a redirect
+  // alone would keep as-is; refresh so it lists the new page.
+  refresh()
   redirect(`/app/p/${page.id}`)
 }
 
@@ -45,5 +48,7 @@ export async function deletePageAction(pageId: string) {
   if (typeof pageId !== "string" || !pageId) throw new Error("Page not found")
   const deleted = await deletePage(user.id, pageId)
   if (!deleted) throw new Error("Page not found")
+  // Refresh the shared layout so the sidebar page tree drops the page.
+  refresh()
   redirect("/app")
 }
