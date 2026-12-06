@@ -161,25 +161,115 @@ async function fetchVercelDeploymentUrl(
   }
 }
 
+type CommitDeploymentNode = {
+  deployments: {
+    nodes:
+      | ({
+          environment: string | null
+          createdAt: string
+          latestStatus: {
+            state: string
+            environmentUrl: string | null
+            createdAt: string
+          } | null
+        } | null)[]
+      | null
+  } | null
+  status: {
+    contexts: {
+      context: string
+      state: string
+      targetUrl: string | null
+      createdAt: string
+    }[]
+  } | null
+} | null
+
+const COMMIT_DEPLOYMENT_FIELDS = `
+  ... on Commit {
+    deployments(first: 20, orderBy: { field: CREATED_AT, direction: DESC }) {
+      nodes {
+        environment
+        createdAt
+        latestStatus { state environmentUrl createdAt }
+      }
+    }
+    status { contexts { context state targetUrl createdAt } }
+  }`
+
 /**
- * The Vercel GitHub integration may report a build only as a commit status
- * (context "Vercel") without creating a GitHub Deployment. Its `target_url`
- * is the Vercel dashboard page, which visitors cannot open, so it is never
- * exposed; it is resolved to the public deployment URL instead.
+ * Fetches the deployments and commit statuses of every given commit in a
+ * single GraphQL request. Looking each commit up over REST made one request
+ * per release (Sentry "N+1 API Call" on GET /releases, issue #16).
  */
-async function lookupVercelCommitStatus(
+async function fetchCommitDeployments(
   octokit: ReturnType<typeof getGitHubClient>,
   owner: string,
   repo: string,
-  sha: string
-): Promise<DeploymentInfo> {
-  const { data: statuses } = await octokit.rest.repos.listCommitStatusesForRef({
-    owner,
-    repo,
-    ref: sha,
-    per_page: 100,
+  shas: string[]
+): Promise<Map<string, CommitDeploymentNode>> {
+  const result = new Map<string, CommitDeploymentNode>()
+  if (shas.length === 0) return result
+  const variables: Record<string, string> = { owner, repo }
+  const fields = shas.map((sha, i) => {
+    variables[`sha${i}`] = sha
+    return `c${i}: object(oid: $sha${i}) {${COMMIT_DEPLOYMENT_FIELDS}\n}`
   })
-  const vercel = newestFirst(statuses.filter((s) => s.context === "Vercel"))
+  const query = `query ReleaseDeployments($owner: String!, $repo: String!, ${shas
+    .map((_, i) => `$sha${i}: GitObjectID!`)
+    .join(", ")}) {
+  repository(owner: $owner, name: $repo) {
+    ${fields.join("\n    ")}
+  }
+}`
+  const data = await octokit.graphql<{
+    repository: Record<string, CommitDeploymentNode> | null
+  }>(query, variables)
+  shas.forEach((sha, i) => result.set(sha, data.repository?.[`c${i}`] ?? null))
+  return result
+}
+
+/**
+ * Prefers the newest production GitHub Deployment. The Vercel GitHub
+ * integration may instead report a build only as a commit status (context
+ * "Vercel"). Its target URL is the Vercel dashboard page, which visitors
+ * cannot open, so it is never exposed; it is resolved to the public
+ * deployment URL instead.
+ */
+async function resolveCommitDeployment(
+  node: CommitDeploymentNode
+): Promise<DeploymentInfo> {
+  const production = newestFirst(
+    (node?.deployments?.nodes ?? []).flatMap((d) =>
+      d && isProductionEnvironment(d.environment ?? "")
+        ? [{ ...d, created_at: d.createdAt }]
+        : []
+    )
+  )[0]
+  if (production) {
+    const status = production.latestStatus
+    return resolveDeployment(
+      status
+        ? [
+            {
+              state: status.state.toLowerCase(),
+              environment_url: status.environmentUrl,
+              created_at: status.createdAt,
+            },
+          ]
+        : []
+    )
+  }
+
+  const vercel = newestFirst(
+    (node?.status?.contexts ?? [])
+      .filter((s) => s.context === "Vercel")
+      .map((s) => ({
+        state: s.state.toLowerCase(),
+        target_url: s.targetUrl,
+        created_at: s.createdAt,
+      }))
+  )
   const { status } = resolveDeployment(vercel)
   if (status !== "ready") return { status }
   const dashboard = parseVercelDashboardUrl(vercel[0].target_url)
@@ -187,33 +277,6 @@ async function lookupVercelCommitStatus(
     dashboard &&
     (await fetchVercelDeploymentUrl(dashboard.team, dashboard.deploymentId))
   return url ? { status, url } : { status }
-}
-
-async function lookupDeployment(
-  octokit: ReturnType<typeof getGitHubClient>,
-  owner: string,
-  repo: string,
-  sha: string
-): Promise<DeploymentInfo> {
-  const { data: deployments } = await octokit.rest.repos.listDeployments({
-    owner,
-    repo,
-    sha,
-    per_page: 100,
-  })
-  const production = newestFirst(
-    deployments.filter((d) => isProductionEnvironment(d.environment))
-  )[0]
-  if (!production) {
-    return lookupVercelCommitStatus(octokit, owner, repo, sha)
-  }
-  const { data: statuses } = await octokit.rest.repos.listDeploymentStatuses({
-    owner,
-    repo,
-    deployment_id: production.id,
-    per_page: 100,
-  })
-  return resolveDeployment(statuses)
 }
 
 export async function listReleases(
@@ -239,20 +302,25 @@ export async function listReleases(
     .filter((pr) => pr.merged_at)
     .sort((a, b) => Date.parse(b.merged_at!) - Date.parse(a.merged_at!))
 
+  const shas = [
+    ...new Set(
+      merged.flatMap((pr) => (pr.merge_commit_sha ? [pr.merge_commit_sha] : []))
+    ),
+  ]
+  let commits = new Map<string, CommitDeploymentNode>()
+  try {
+    commits = await fetchCommitDeployments(octokit, owner, repo, shas)
+  } catch (error) {
+    // Deployment status is decoration: show the releases without it.
+    console.error("Release deployment lookup failed", error)
+  }
+
   const releases = await Promise.all(
     merged.map(async (pr): Promise<Release> => {
       const sha = pr.merge_commit_sha ?? ""
-      let deployment: DeploymentInfo = { status: "pending" }
-      if (sha) {
-        try {
-          deployment = await lookupDeployment(octokit, owner, repo, sha)
-        } catch (error) {
-          console.error(
-            `Release deployment lookup failed for PR #${pr.number}`,
-            error
-          )
-        }
-      }
+      const deployment: DeploymentInfo = commits.has(sha)
+        ? await resolveCommitDeployment(commits.get(sha) ?? null)
+        : { status: "pending" }
       const labels = pr.labels.map((l) =>
         typeof l === "string" ? l : (l.name ?? "")
       )
