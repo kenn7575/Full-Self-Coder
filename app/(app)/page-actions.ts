@@ -4,7 +4,12 @@ import { refresh } from "next/cache"
 import { redirect } from "next/navigation"
 
 import { parsePageTitle } from "@/lib/page-title"
-import { createPage, deletePage, renamePage } from "@/lib/pages"
+import {
+  createPage,
+  createSubPage,
+  deletePage,
+  renamePage,
+} from "@/lib/pages"
 import { requireUser } from "@/lib/session"
 import { getWorkspaceSwitcherState } from "@/lib/workspaces"
 
@@ -18,6 +23,19 @@ export async function createPageAction() {
   if (!page) throw new Error("Workspace not found")
   // The sidebar page tree lives in the shared (app) layout, which a redirect
   // alone would keep as-is; refresh so it lists the new page.
+  refresh()
+  redirect(`/app/p/${page.id}`)
+}
+
+/** Creates an untitled sub-page under a page the user can see and opens it. */
+export async function createSubPageAction(parentId: string) {
+  const user = await requireUser()
+  if (typeof parentId !== "string" || !parentId) {
+    throw new Error("Page not found")
+  }
+  const page = await createSubPage(user.id, parentId)
+  if (!page) throw new Error("Page not found")
+  // Refresh the shared layout so the sidebar page tree nests the new page.
   refresh()
   redirect(`/app/p/${page.id}`)
 }

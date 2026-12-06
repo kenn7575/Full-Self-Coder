@@ -1,9 +1,12 @@
 "use client"
 
-import { MoreHorizontalIcon, Trash2Icon } from "lucide-react"
+import { FilePlusIcon, MoreHorizontalIcon, Trash2Icon } from "lucide-react"
 import { useState, useTransition } from "react"
 
-import { deletePageAction } from "@/app/(app)/page-actions"
+import {
+  createSubPageAction,
+  deletePageAction,
+} from "@/app/(app)/page-actions"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -19,13 +22,20 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
-/** "…" menu on a page, with a confirmed "Delete page" action. */
+/** "…" menu on a page: "Add sub-page" and a confirmed "Delete page". */
 export function PageMenu({ pageId }: { pageId: string }) {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
+
+  function onAddSubPage() {
+    startTransition(async () => {
+      await createSubPageAction(pageId)
+    })
+  }
 
   function onDelete() {
     startTransition(async () => {
@@ -45,6 +55,13 @@ export function PageMenu({ pageId }: { pageId: string }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-40">
           <DropdownMenuGroup>
+            <DropdownMenuItem disabled={isPending} onClick={onAddSubPage}>
+              <FilePlusIcon />
+              Add sub-page
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
             <DropdownMenuItem
               variant="destructive"
               onClick={() => setConfirmOpen(true)}
@@ -60,7 +77,8 @@ export function PageMenu({ pageId }: { pageId: string }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this page?</AlertDialogTitle>
             <AlertDialogDescription>
-              The page is permanently deleted for everyone in this workspace.
+              The page and its sub-pages are permanently deleted for everyone
+              in this workspace.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

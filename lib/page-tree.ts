@@ -1,0 +1,51 @@
+// Pure page-tree helpers, safe to import from client components.
+
+export type PageTreeInput = {
+  id: string
+  title: string
+  parentId: string | null
+}
+
+export type PageTreeNode<T extends PageTreeInput = PageTreeInput> = T & {
+  children: PageTreeNode<T>[]
+}
+
+/**
+ * Nests a flat page list by `parentId`, keeping input order among siblings.
+ * A page whose parent isn't in the list shows at the top level. A parent
+ * cycle (which the app never creates) is broken at its first listed page so
+ * every page appears exactly once.
+ */
+export function buildPageTree<T extends PageTreeInput>(
+  pages: T[]
+): PageTreeNode<T>[] {
+  const nodes = new Map<string, PageTreeNode<T>>()
+  for (const page of pages) nodes.set(page.id, { ...page, children: [] })
+
+  const roots: PageTreeNode<T>[] = []
+  for (const page of pages) {
+    const node = nodes.get(page.id)!
+    const parent = page.parentId ? nodes.get(page.parentId) : undefined
+    if (parent && parent !== node) parent.children.push(node)
+    else roots.push(node)
+  }
+
+  // Pages caught in a cycle are unreachable from the roots: detach the first
+  // such page from its parent and promote it until all pages are reached.
+  const reached = new Set<string>()
+  const mark = (node: PageTreeNode<T>) => {
+    reached.add(node.id)
+    for (const child of node.children) mark(child)
+  }
+  roots.forEach(mark)
+  for (const page of pages) {
+    if (reached.has(page.id)) continue
+    const node = nodes.get(page.id)!
+    const parent = nodes.get(page.parentId!)!
+    parent.children = parent.children.filter((child) => child !== node)
+    roots.push(node)
+    mark(node)
+  }
+
+  return roots
+}

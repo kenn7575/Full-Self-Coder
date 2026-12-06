@@ -2,7 +2,11 @@ import "server-only"
 
 import { prisma } from "@/lib/prisma"
 
-export type PageSummary = { id: string; title: string }
+export type PageSummary = {
+  id: string
+  title: string
+  parentId: string | null
+}
 
 /** Restricts a page query to workspaces the user is a member of. */
 function visibleTo(userId: string) {
@@ -24,6 +28,26 @@ export async function createPage(userId: string, workspaceId: string) {
   })
 }
 
+/**
+ * Creates an untitled sub-page under `parentId`, in the parent's workspace.
+ * Returns null (and creates nothing) if the parent isn't visible to the user.
+ */
+export async function createSubPage(userId: string, parentId: string) {
+  const parent = await prisma.page.findFirst({
+    where: { id: parentId, ...visibleTo(userId) },
+    select: { id: true, workspaceId: true },
+  })
+  if (!parent) return null
+  return prisma.page.create({
+    data: {
+      workspaceId: parent.workspaceId,
+      parentId: parent.id,
+      createdById: userId,
+      title: "",
+    },
+  })
+}
+
 /** The page, if it exists in one of the user's workspaces; otherwise null. */
 export async function getPageForUser(userId: string, pageId: string) {
   return prisma.page.findFirst({
@@ -39,7 +63,7 @@ export async function listPagesForWorkspace(
 ): Promise<PageSummary[]> {
   return prisma.page.findMany({
     where: { workspaceId, ...visibleTo(userId) },
-    select: { id: true, title: true },
+    select: { id: true, title: true, parentId: true },
     orderBy: { createdAt: "asc" },
   })
 }

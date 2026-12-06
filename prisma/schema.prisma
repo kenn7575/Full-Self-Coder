@@ -120,6 +120,11 @@ model Page {
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   // Empty means untitled; the UI shows "Untitled".
   title       String    @default("")
+  // The page this is nested under; null for a top-level page. Deleting a
+  // page deletes its sub-pages too.
+  parentId    String?
+  parent      Page?     @relation("PageChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children    Page[]    @relation("PageChildren")
   // Who created the page; set to null if that user is deleted.
   createdById String?
   createdBy   User?     @relation("PageCreator", fields: [createdById], references: [id], onDelete: SetNull)
@@ -127,5 +132,6 @@ model Page {
   updatedAt   DateTime  @updatedAt
 
   @@index([workspaceId])
+  @@index([parentId])
   @@map("page")
 }
