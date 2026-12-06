@@ -5,22 +5,15 @@ import { normalizePrBody } from "@/scripts/ci/open-pr.mjs"
 
 const mocks = vi.hoisted(() => ({
   pullsList: vi.fn(),
-  listDeployments: vi.fn(),
-  listDeploymentStatuses: vi.fn(),
-  listCommitStatusesForRef: vi.fn(),
+  graphql: vi.fn(),
 }))
 
+// Only pulls.list and graphql exist: any per-PR REST lookup would throw.
 vi.mock("@/lib/github", () => ({
   getRepoCoords: () => ({ owner: "o", repo: "r" }),
   getGitHubClient: () => ({
-    rest: {
-      pulls: { list: mocks.pullsList },
-      repos: {
-        listDeployments: mocks.listDeployments,
-        listDeploymentStatuses: mocks.listDeploymentStatuses,
-        listCommitStatusesForRef: mocks.listCommitStatusesForRef,
-      },
-    },
+    rest: { pulls: { list: mocks.pullsList } },
+    graphql: mocks.graphql,
   }),
 }))
 
@@ -155,7 +148,9 @@ describe("parseVercelDashboardUrl", () => {
   })
   it("rejects anything that is not a Vercel dashboard deployment URL", () => {
     expect(parseVercelDashboardUrl(null)).toBeUndefined()
-    expect(parseVercelDashboardUrl("https://x.vercel.app/a/b/c")).toBeUndefined()
+    expect(
+      parseVercelDashboardUrl("https://x.vercel.app/a/b/c")
+    ).toBeUndefined()
     expect(parseVercelDashboardUrl("https://vercel.com/team")).toBeUndefined()
     expect(parseVercelDashboardUrl("not a url")).toBeUndefined()
   })
@@ -181,32 +176,72 @@ describe("listReleases", () => {
     ...over,
   })
 
+  type Deployment = {
+    environment: string
+    createdAt: string
+    latestStatus: {
+      state: string
+      environmentUrl: string | null
+      createdAt: string
+    } | null
+  }
+  type Context = {
+    context: string
+    state: string
+    targetUrl: string | null
+    createdAt: string
+  }
+  const commit = ({
+    deployments = [],
+    contexts,
+  }: {
+    deployments?: Deployment[]
+    contexts?: Context[]
+  }) => ({
+    deployments: { nodes: deployments },
+    status: contexts ? { contexts } : null,
+  })
+
+  /** Answers the batched GraphQL lookup with one commit node per SHA. */
+  function respondWith(bySha: Record<string, ReturnType<typeof commit>>) {
+    mocks.graphql.mockImplementation(
+      async (_query: string, variables: Record<string, string>) => ({
+        repository: Object.fromEntries(
+          Object.entries(variables)
+            .filter(([key]) => /^sha\d+$/.test(key))
+            .map(([key, value]) => [`c${key.slice(3)}`, bySha[value] ?? null])
+        ),
+      })
+    )
+  }
+
   it("maps PRs", async () => {
     mocks.pullsList.mockResolvedValue({
       data: [pr({}), pr({ number: 2, merged_at: null })],
     })
-    mocks.listDeployments.mockResolvedValue({
-      data: [
-        {
-          id: 1,
-          environment: "Preview – x",
-          created_at: "2026-01-03T00:00:00Z",
-        },
-        {
-          id: 2,
-          environment: "Production – x",
-          created_at: "2026-01-02T00:00:00Z",
-        },
-      ],
-    })
-    mocks.listDeploymentStatuses.mockResolvedValue({
-      data: [
-        {
-          state: "success",
-          environment_url: "https://x.app",
-          created_at: "2026-01-02T00:01:00Z",
-        },
-      ],
+    respondWith({
+      [sha]: commit({
+        deployments: [
+          {
+            environment: "Preview – x",
+            createdAt: "2026-01-03T00:00:00Z",
+            latestStatus: {
+              state: "FAILURE",
+              environmentUrl: null,
+              createdAt: "2026-01-03T00:01:00Z",
+            },
+          },
+          {
+            environment: "Production – x",
+            createdAt: "2026-01-02T00:00:00Z",
+            latestStatus: {
+              state: "SUCCESS",
+              environmentUrl: "https://x.app",
+              createdAt: "2026-01-02T00:01:00Z",
+            },
+          },
+        ],
+      }),
     })
     const { releases, hasMore } = await listReleases(1)
     expect(mocks.pullsList).toHaveBeenCalledWith({
@@ -230,9 +265,73 @@ describe("listReleases", () => {
       deployment: { status: "ready", url: "https://x.app" },
     })
     expect(releases[0].shortSha).toHaveLength(7)
-    expect(mocks.listDeploymentStatuses).toHaveBeenCalledWith(
-      expect.objectContaining({ deployment_id: 2 })
+  })
+
+  it("looks up every release's deployment in one GitHub request", async () => {
+    // Issue #16 (Sentry "N+1 API Call" on GET /releases): each merged PR
+    // made its own deployments?sha= request.
+    mocks.pullsList.mockResolvedValue({
+      data: [
+        pr({ number: 1, merge_commit_sha: "1111111aaaa" }),
+        pr({ number: 2, merge_commit_sha: "2222222bbbb" }),
+        pr({ number: 3, merge_commit_sha: "3333333cccc" }),
+      ],
+    })
+    respondWith({
+      "2222222bbbb": commit({
+        contexts: [
+          {
+            context: "Vercel",
+            state: "ERROR",
+            targetUrl: null,
+            createdAt: "2026-01-02T00:02:00Z",
+          },
+        ],
+      }),
+    })
+    const { releases } = await listReleases(1)
+    expect(mocks.graphql).toHaveBeenCalledTimes(1)
+    expect(mocks.graphql).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        owner: "o",
+        repo: "r",
+        sha0: "1111111aaaa",
+        sha1: "2222222bbbb",
+        sha2: "3333333cccc",
+      })
     )
+    expect(
+      Object.fromEntries(releases.map((r) => [r.prNumber, r.deployment]))
+    ).toEqual({
+      1: { status: "pending" },
+      2: { status: "failed" },
+      3: { status: "pending" },
+    })
+  })
+
+  it("makes no deployment request when the page has no merged PRs", async () => {
+    mocks.pullsList.mockResolvedValue({ data: [pr({ merged_at: null })] })
+    const { releases } = await listReleases(1)
+    expect(releases).toEqual([])
+    expect(mocks.graphql).not.toHaveBeenCalled()
+  })
+
+  it("marks PR pending when the production deployment has no status yet", async () => {
+    mocks.pullsList.mockResolvedValue({ data: [pr({})] })
+    respondWith({
+      [sha]: commit({
+        deployments: [
+          {
+            environment: "Production",
+            createdAt: "2026-01-02T00:00:00Z",
+            latestStatus: null,
+          },
+        ],
+      }),
+    })
+    const { releases } = await listReleases(1)
+    expect(releases[0].deployment).toEqual({ status: "pending" })
   })
 
   it("orders merged PRs in the page by merged_at, newest first", async () => {
@@ -244,7 +343,7 @@ describe("listReleases", () => {
         pr({ number: 4, merged_at: "2026-01-03T00:00:00Z" }),
       ],
     })
-    mocks.listDeployments.mockResolvedValue({ data: [] })
+    respondWith({})
     const { releases } = await listReleases(2)
     expect(releases.map((r) => r.prNumber)).toEqual([2, 4, 1])
     expect(mocks.pullsList).toHaveBeenCalledWith(
@@ -254,46 +353,35 @@ describe("listReleases", () => {
 
   it("marks PR pending when no production deployment", async () => {
     mocks.pullsList.mockResolvedValue({ data: [pr({})] })
-    mocks.listDeployments.mockResolvedValue({ data: [] })
-    mocks.listCommitStatusesForRef.mockResolvedValue({ data: [] })
+    respondWith({ [sha]: commit({ contexts: [] }) })
     const { releases } = await listReleases(1)
     expect(releases[0].deployment).toEqual({ status: "pending" })
   })
 
-  const vercelStatuses = {
-    data: [
+  const vercelStatus = commit({
+    contexts: [
       {
         context: "Vercel",
-        state: "success",
-        target_url: "https://vercel.com/team/app/abc",
-        created_at: "2026-01-02T00:02:00Z",
-      },
-      {
-        context: "Vercel",
-        state: "pending",
-        target_url: "https://vercel.com/team/app/abc",
-        created_at: "2026-01-02T00:01:00Z",
+        state: "SUCCESS",
+        targetUrl: "https://vercel.com/team/app/abc",
+        createdAt: "2026-01-02T00:02:00Z",
       },
       {
         context: "ci/other",
-        state: "failure",
-        target_url: "https://ci.example/1",
-        created_at: "2026-01-02T00:03:00Z",
+        state: "FAILURE",
+        targetUrl: "https://ci.example/1",
+        createdAt: "2026-01-02T00:03:00Z",
       },
     ],
-  }
+  })
 
   it("falls back to the Vercel commit status when there is no GitHub deployment", async () => {
     // Issue #4: the Vercel integration reports via commit statuses only, so
     // every release showed "deploying…" forever.
     vi.stubEnv("VERCEL_TOKEN", "")
     mocks.pullsList.mockResolvedValue({ data: [pr({})] })
-    mocks.listDeployments.mockResolvedValue({ data: [] })
-    mocks.listCommitStatusesForRef.mockResolvedValue(vercelStatuses)
+    respondWith({ [sha]: vercelStatus })
     const { releases } = await listReleases(1)
-    expect(mocks.listCommitStatusesForRef).toHaveBeenCalledWith(
-      expect.objectContaining({ owner: "o", repo: "r", ref: sha })
-    )
     // Issue #6: the status target_url is the Vercel dashboard, which visitors
     // cannot open. Without a Vercel token there is no public URL to link.
     expect(releases[0].deployment).toEqual({ status: "ready" })
@@ -309,8 +397,7 @@ describe("listReleases", () => {
     )
     vi.stubGlobal("fetch", fetchMock)
     mocks.pullsList.mockResolvedValue({ data: [pr({})] })
-    mocks.listDeployments.mockResolvedValue({ data: [] })
-    mocks.listCommitStatusesForRef.mockResolvedValue(vercelStatuses)
+    respondWith({ [sha]: vercelStatus })
     const { releases } = await listReleases(1)
     expect(fetchMock).toHaveBeenCalledWith(
       "https://api.vercel.com/v13/deployments/dpl_abc?slug=team",
@@ -331,32 +418,32 @@ describe("listReleases", () => {
       vi.fn().mockResolvedValue(new Response("nope", { status: 403 }))
     )
     mocks.pullsList.mockResolvedValue({ data: [pr({})] })
-    mocks.listDeployments.mockResolvedValue({ data: [] })
-    mocks.listCommitStatusesForRef.mockResolvedValue(vercelStatuses)
+    respondWith({ [sha]: vercelStatus })
     const { releases } = await listReleases(1)
     expect(releases[0].deployment).toEqual({ status: "ready" })
   })
 
   it("reports a failed Vercel commit status as failed", async () => {
     mocks.pullsList.mockResolvedValue({ data: [pr({})] })
-    mocks.listDeployments.mockResolvedValue({ data: [] })
-    mocks.listCommitStatusesForRef.mockResolvedValue({
-      data: [
-        {
-          context: "Vercel",
-          state: "error",
-          target_url: "https://vercel.com/team/app/abc",
-          created_at: "2026-01-02T00:02:00Z",
-        },
-      ],
+    respondWith({
+      [sha]: commit({
+        contexts: [
+          {
+            context: "Vercel",
+            state: "ERROR",
+            targetUrl: "https://vercel.com/team/app/abc",
+            createdAt: "2026-01-02T00:02:00Z",
+          },
+        ],
+      }),
     })
     const { releases } = await listReleases(1)
     expect(releases[0].deployment).toEqual({ status: "failed" })
   })
 
-  it("isolates per-PR lookup failures", async () => {
+  it("shows releases as pending when the deployment lookup fails", async () => {
     mocks.pullsList.mockResolvedValue({ data: [pr({})] })
-    mocks.listDeployments.mockRejectedValue(new Error("boom"))
+    mocks.graphql.mockRejectedValue(new Error("boom"))
     const { releases } = await listReleases(1)
     expect(releases[0].deployment).toEqual({ status: "pending" })
     expect(console.error).toHaveBeenCalled()
