@@ -3,7 +3,9 @@ import Link from "next/link"
 import { UserMenu } from "@/components/auth/user-menu"
 import { UserProvider } from "@/components/auth/user-provider"
 import { NewPageButton } from "@/components/pages/new-page-button"
+import { PageTree } from "@/components/pages/page-tree"
 import { WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher"
+import { listPagesForWorkspace } from "@/lib/pages"
 import { requireUser } from "@/lib/session"
 import {
   ensurePersonalWorkspace,
@@ -29,6 +31,9 @@ export default async function AppLayout({
   const { workspaces, activeWorkspaceId } = await getWorkspaceSwitcherState(
     user.id
   )
+  const pages = activeWorkspaceId
+    ? await listPagesForWorkspace(user.id, activeWorkspaceId)
+    : []
 
   return (
     <UserProvider user={user}>
@@ -42,6 +47,10 @@ export default async function AppLayout({
             activeWorkspaceId={activeWorkspaceId}
           />
           <NewPageButton />
+          {/* Capped on small screens, where the sidebar stacks above the page. */}
+          <div className="max-h-48 min-h-0 flex-1 overflow-y-auto md:max-h-none">
+            <PageTree pages={pages} />
+          </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">

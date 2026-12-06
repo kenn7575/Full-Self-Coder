@@ -11,7 +11,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 ## Pages and nested page tree
 
 - [x] Page model, with create, rename and delete page (PR #9)
-- [ ] Sidebar page tree listing a workspace's pages
+- [x] Sidebar page tree listing a workspace's pages (PR #?)
 - [ ] Nested pages: create a sub-page under a page
 - [ ] Expand and collapse tree nodes, remembering state
 - [ ] Breadcrumbs showing the page's ancestors

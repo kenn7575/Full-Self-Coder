@@ -60,6 +60,14 @@ describe("createPageAction", () => {
     expect(redirect).toHaveBeenCalledWith("/app/p/p1")
   })
 
+  it("refreshes so the sidebar page tree lists the new page", async () => {
+    createPage.mockResolvedValue({ id: "p1" })
+
+    await createPageAction()
+
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+
   it("fails when the user has no workspace", async () => {
     getWorkspaceSwitcherState.mockResolvedValue({
       workspaces: [],
@@ -123,6 +131,14 @@ describe("deletePageAction", () => {
 
     expect(deletePage).toHaveBeenCalledWith("u1", "p1")
     expect(redirect).toHaveBeenCalledWith("/app")
+  })
+
+  it("refreshes so the sidebar page tree drops the page", async () => {
+    deletePage.mockResolvedValue(true)
+
+    await deletePageAction("p1")
+
+    expect(refresh).toHaveBeenCalledOnce()
   })
 
   it("rejects a page the user cannot see", async () => {
