@@ -24,6 +24,7 @@ vi.mock("@/lib/prisma", () => ({
 
 import {
   createPage,
+  createSubPage,
   deletePage,
   getPageForUser,
   listPagesForWorkspace,
@@ -65,6 +66,35 @@ describe("createPage", () => {
   })
 })
 
+describe("createSubPage", () => {
+  it("creates an untitled page under a parent the user can see", async () => {
+    pageFindFirst.mockResolvedValue({ id: "parent", workspaceId: "w1" })
+    const page = { id: "child", workspaceId: "w1", parentId: "parent" }
+    pageCreate.mockResolvedValue(page)
+
+    await expect(createSubPage("u1", "parent")).resolves.toBe(page)
+    expect(pageFindFirst).toHaveBeenCalledWith({
+      where: { id: "parent", ...memberOf },
+      select: { id: true, workspaceId: true },
+    })
+    expect(pageCreate).toHaveBeenCalledWith({
+      data: {
+        workspaceId: "w1",
+        parentId: "parent",
+        createdById: "u1",
+        title: "",
+      },
+    })
+  })
+
+  it("returns null and creates nothing when the parent isn't visible", async () => {
+    pageFindFirst.mockResolvedValue(null)
+
+    await expect(createSubPage("u1", "parent")).resolves.toBeNull()
+    expect(pageCreate).not.toHaveBeenCalled()
+  })
+})
+
 describe("getPageForUser", () => {
   it("only finds pages in the user's workspaces", async () => {
     const page = { id: "p1", workspaceId: "w1", title: "Notes" }
@@ -85,13 +115,13 @@ describe("getPageForUser", () => {
 
 describe("listPagesForWorkspace", () => {
   it("lists the workspace's pages, oldest first, scoped to membership", async () => {
-    const pages = [{ id: "p1", title: "A" }]
+    const pages = [{ id: "p1", title: "A", parentId: null }]
     pageFindMany.mockResolvedValue(pages)
 
     await expect(listPagesForWorkspace("u1", "w1")).resolves.toBe(pages)
     expect(pageFindMany).toHaveBeenCalledWith({
       where: { workspaceId: "w1", ...memberOf },
-      select: { id: true, title: true },
+      select: { id: true, title: true, parentId: true },
       orderBy: { createdAt: "asc" },
     })
   })

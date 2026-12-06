@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const requireUser = vi.fn()
 const getWorkspaceSwitcherState = vi.fn()
 const createPage = vi.fn()
+const createSubPage = vi.fn()
 const renamePage = vi.fn()
 const deletePage = vi.fn()
 const refresh = vi.fn()
@@ -19,6 +20,7 @@ vi.mock("@/lib/workspaces", () => ({
 
 vi.mock("@/lib/pages", () => ({
   createPage: (...args: unknown[]) => createPage(...args),
+  createSubPage: (...args: unknown[]) => createSubPage(...args),
   renamePage: (...args: unknown[]) => renamePage(...args),
   deletePage: (...args: unknown[]) => deletePage(...args),
 }))
@@ -33,6 +35,7 @@ vi.mock("next/navigation", () => ({
 
 import {
   createPageAction,
+  createSubPageAction,
   deletePageAction,
   renamePageAction,
 } from "./page-actions"
@@ -44,6 +47,7 @@ beforeEach(() => {
     activeWorkspaceId: "w1",
   })
   createPage.mockReset()
+  createSubPage.mockReset()
   renamePage.mockReset()
   deletePage.mockReset()
   refresh.mockReset()
@@ -88,6 +92,42 @@ describe("createPageAction", () => {
     requireUser.mockRejectedValue(new Error("NEXT_REDIRECT"))
     await expect(createPageAction()).rejects.toThrow("NEXT_REDIRECT")
     expect(createPage).not.toHaveBeenCalled()
+  })
+})
+
+describe("createSubPageAction", () => {
+  it("creates a sub-page under the parent, refreshes and opens it", async () => {
+    createSubPage.mockResolvedValue({ id: "child" })
+
+    await createSubPageAction("parent")
+
+    expect(createSubPage).toHaveBeenCalledWith("u1", "parent")
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(redirect).toHaveBeenCalledWith("/app/p/child")
+  })
+
+  it("rejects a parent the user cannot see", async () => {
+    createSubPage.mockResolvedValue(null)
+    await expect(createSubPageAction("parent")).rejects.toThrow(
+      "Page not found"
+    )
+    expect(refresh).not.toHaveBeenCalled()
+    expect(redirect).not.toHaveBeenCalled()
+  })
+
+  it("rejects a non-string id without touching the database", async () => {
+    await expect(
+      createSubPageAction({} as unknown as string)
+    ).rejects.toThrow("Page not found")
+    expect(createSubPage).not.toHaveBeenCalled()
+  })
+
+  it("requires a signed-in user", async () => {
+    requireUser.mockRejectedValue(new Error("NEXT_REDIRECT"))
+    await expect(createSubPageAction("parent")).rejects.toThrow(
+      "NEXT_REDIRECT"
+    )
+    expect(createSubPage).not.toHaveBeenCalled()
   })
 })
 
