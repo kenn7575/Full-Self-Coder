@@ -4,13 +4,13 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 
 ## Workspaces and members
 
-- [x] Workspace model, and a personal workspace created on sign-up (PR #?)
-- [x] Workspace switcher in the sidebar header (PR #?)
+- [x] Workspace model, and a personal workspace created on sign-up (PR #3)
+- [x] Workspace switcher in the sidebar header (PR #8)
 - [ ] Invite a member by email `[blocked: infra]`
 
 ## Pages and nested page tree
 
-- [x] Page model, with create, rename and delete page (PR #?)
+- [x] Page model, with create, rename and delete page (PR #9)
 - [ ] Sidebar page tree listing a workspace's pages
 - [ ] Nested pages: create a sub-page under a page
 - [ ] Expand and collapse tree nodes, remembering state

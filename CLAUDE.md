@@ -80,6 +80,7 @@ Protected paths are listed in `.github/protected-paths.json`, which is authorita
 - Firebase: server access goes through `lib/firebase-admin.ts`. The client never writes to Firestore.
 - Migrations: additive or expand-then-contract only. Never drop or rename a data-bearing column or table in the same PR as the code change. No destructive data rewrites. Production data is preserved.
 - Migrations run only on Vercel production builds (`scripts/vercel-build.mjs`).
+- Data modules in `lib/` import `server-only`; put pure helpers that client components also need in a separate module without it (e.g. `lib/page-title.ts`).
 - Test sign-in is enabled only when `E2E_AUTH_ENABLED==="true" && !VERCEL`.
 
 ## Testing expectations
