@@ -13,7 +13,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 - [x] Page model, with create, rename and delete page (PR #9)
 - [x] Sidebar page tree listing a workspace's pages (PR #?)
 - [x] Nested pages: create a sub-page under a page (PR #?)
-- [ ] Expand and collapse tree nodes, remembering state
+- [x] Expand and collapse tree nodes, remembering state (PR #?)
 - [ ] Breadcrumbs showing the page's ancestors
 - [ ] Move a page to a new parent from a menu
 

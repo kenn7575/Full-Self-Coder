@@ -49,3 +49,55 @@ export function buildPageTree<T extends PageTreeInput>(
 
   return roots
 }
+
+/**
+ * Ids of a page's ancestors, nearest parent first. Empty for a top-level or
+ * unknown page. Stops at a missing parent or a cycle.
+ */
+export function pageAncestorIds(
+  pages: PageTreeInput[],
+  pageId: string | null
+): string[] {
+  const byId = new Map(pages.map((page) => [page.id, page]))
+  const ancestors: string[] = []
+  const seen = new Set(pageId ? [pageId] : [])
+  let parentId = pageId ? byId.get(pageId)?.parentId : null
+  while (parentId && byId.has(parentId) && !seen.has(parentId)) {
+    ancestors.push(parentId)
+    seen.add(parentId)
+    parentId = byId.get(parentId)!.parentId
+  }
+  return ancestors
+}
+
+/** Remembered expand/collapse state of tree nodes, keyed by page id. */
+export type ExpandedState = Record<string, boolean>
+
+/** Parses stored expand state, dropping anything that isn't id → boolean. */
+export function parseExpandedState(raw: string | null): ExpandedState {
+  if (!raw) return {}
+  let value: unknown
+  try {
+    value = JSON.parse(raw)
+  } catch {
+    return {}
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {}
+  const state: ExpandedState = {}
+  for (const [id, expanded] of Object.entries(value)) {
+    if (typeof expanded === "boolean") state[id] = expanded
+  }
+  return state
+}
+
+/**
+ * Whether a tree node shows its children: the remembered choice if there is
+ * one, otherwise expanded only on the path to the current page.
+ */
+export function isPageExpanded(
+  state: ExpandedState,
+  pageId: string,
+  currentAncestors: ReadonlySet<string>
+): boolean {
+  return state[pageId] ?? currentAncestors.has(pageId)
+}

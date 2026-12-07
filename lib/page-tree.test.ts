@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest"
 
-import { buildPageTree } from "./page-tree"
+import {
+  buildPageTree,
+  isPageExpanded,
+  pageAncestorIds,
+  parseExpandedState,
+} from "./page-tree"
 
 describe("buildPageTree", () => {
   it("returns an empty tree for no pages", () => {
@@ -60,5 +65,69 @@ describe("buildPageTree", () => {
     expect(tree.map((n) => n.id)).toEqual(["x"])
     expect(tree[0].children.map((n) => n.id)).toEqual(["y"])
     expect(tree[0].children[0].children).toEqual([])
+  })
+})
+
+describe("pageAncestorIds", () => {
+  const pages = [
+    { id: "a", title: "A", parentId: null },
+    { id: "a1", title: "A1", parentId: "a" },
+    { id: "a1x", title: "A1x", parentId: "a1" },
+    { id: "b", title: "B", parentId: null },
+  ]
+
+  it("lists ancestors from the nearest parent up to the root", () => {
+    expect(pageAncestorIds(pages, "a1x")).toEqual(["a1", "a"])
+  })
+
+  it("returns nothing for a top-level page or an unknown page", () => {
+    expect(pageAncestorIds(pages, "b")).toEqual([])
+    expect(pageAncestorIds(pages, "nope")).toEqual([])
+    expect(pageAncestorIds(pages, null)).toEqual([])
+  })
+
+  it("stops at a missing parent", () => {
+    expect(
+      pageAncestorIds([{ id: "c", title: "C", parentId: "gone" }], "c")
+    ).toEqual([])
+  })
+
+  it("does not loop forever on a parent cycle", () => {
+    const cyclic = [
+      { id: "x", title: "X", parentId: "y" },
+      { id: "y", title: "Y", parentId: "x" },
+    ]
+    expect(pageAncestorIds(cyclic, "x")).toEqual(["y"])
+  })
+})
+
+describe("parseExpandedState", () => {
+  it("reads a stored id-to-boolean map", () => {
+    expect(parseExpandedState('{"a":true,"b":false}')).toEqual({
+      a: true,
+      b: false,
+    })
+  })
+
+  it("ignores missing, malformed or wrongly-shaped values", () => {
+    expect(parseExpandedState(null)).toEqual({})
+    expect(parseExpandedState("not json")).toEqual({})
+    expect(parseExpandedState("[true]")).toEqual({})
+    expect(parseExpandedState("null")).toEqual({})
+    expect(parseExpandedState('{"a":true,"b":"yes","c":1}')).toEqual({
+      a: true,
+    })
+  })
+})
+
+describe("isPageExpanded", () => {
+  it("uses the remembered state when there is one", () => {
+    expect(isPageExpanded({ a: true }, "a", new Set())).toBe(true)
+    expect(isPageExpanded({ a: false }, "a", new Set(["a"]))).toBe(false)
+  })
+
+  it("defaults to expanded only for ancestors of the current page", () => {
+    expect(isPageExpanded({}, "a", new Set(["a"]))).toBe(true)
+    expect(isPageExpanded({}, "b", new Set(["a"]))).toBe(false)
   })
 })
