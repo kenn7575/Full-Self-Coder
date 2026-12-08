@@ -70,6 +70,20 @@ export function pageAncestorIds(
   return ancestors
 }
 
+/**
+ * A page's ancestors with their titles, outermost first (the breadcrumb
+ * trail above the page). Empty for a top-level or unknown page.
+ */
+export function pageAncestors(
+  pages: PageTreeInput[],
+  pageId: string
+): { id: string; title: string }[] {
+  const byId = new Map(pages.map((page) => [page.id, page]))
+  return pageAncestorIds(pages, pageId)
+    .reverse()
+    .map((id) => ({ id, title: byId.get(id)!.title }))
+}
+
 /** Remembered expand/collapse state of tree nodes, keyed by page id. */
 export type ExpandedState = Record<string, boolean>
 

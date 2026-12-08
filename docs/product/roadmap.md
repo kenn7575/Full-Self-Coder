@@ -14,7 +14,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 - [x] Sidebar page tree listing a workspace's pages (PR #?)
 - [x] Nested pages: create a sub-page under a page (PR #?)
 - [x] Expand and collapse tree nodes, remembering state (PR #?)
-- [ ] Breadcrumbs showing the page's ancestors
+- [x] Breadcrumbs showing the page's ancestors (PR #?)
 - [ ] Move a page to a new parent from a menu
 
 ## Block editor
