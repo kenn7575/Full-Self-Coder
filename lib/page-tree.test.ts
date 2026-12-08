@@ -4,8 +4,37 @@ import {
   buildPageTree,
   isPageExpanded,
   pageAncestorIds,
+  pageAncestors,
   parseExpandedState,
 } from "./page-tree"
+
+describe("pageAncestors", () => {
+  const pages = [
+    { id: "a", title: "A", parentId: null },
+    { id: "b", title: "", parentId: "a" },
+    { id: "c", title: "C", parentId: "b" },
+  ]
+
+  it("lists a page's ancestors outermost first, with titles", () => {
+    expect(pageAncestors(pages, "c")).toEqual([
+      { id: "a", title: "A" },
+      { id: "b", title: "" },
+    ])
+  })
+
+  it("is empty for a top-level or unknown page", () => {
+    expect(pageAncestors(pages, "a")).toEqual([])
+    expect(pageAncestors(pages, "zzz")).toEqual([])
+  })
+
+  it("stops at a parent cycle", () => {
+    const cyclic = [
+      { id: "x", title: "X", parentId: "y" },
+      { id: "y", title: "Y", parentId: "x" },
+    ]
+    expect(pageAncestors(cyclic, "x")).toEqual([{ id: "y", title: "Y" }])
+  })
+})
 
 describe("buildPageTree", () => {
   it("returns an empty tree for no pages", () => {
