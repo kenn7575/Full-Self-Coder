@@ -6,6 +6,7 @@ const createPage = vi.fn()
 const createSubPage = vi.fn()
 const renamePage = vi.fn()
 const deletePage = vi.fn()
+const movePage = vi.fn()
 const refresh = vi.fn()
 const redirect = vi.fn()
 
@@ -23,6 +24,7 @@ vi.mock("@/lib/pages", () => ({
   createSubPage: (...args: unknown[]) => createSubPage(...args),
   renamePage: (...args: unknown[]) => renamePage(...args),
   deletePage: (...args: unknown[]) => deletePage(...args),
+  movePage: (...args: unknown[]) => movePage(...args),
 }))
 
 vi.mock("next/cache", () => ({
@@ -37,6 +39,7 @@ import {
   createPageAction,
   createSubPageAction,
   deletePageAction,
+  movePageAction,
   renamePageAction,
 } from "./page-actions"
 
@@ -50,6 +53,7 @@ beforeEach(() => {
   createSubPage.mockReset()
   renamePage.mockReset()
   deletePage.mockReset()
+  movePage.mockReset()
   refresh.mockReset()
   redirect.mockReset()
 })
@@ -160,6 +164,49 @@ describe("renamePageAction", () => {
       renamePageAction(1 as unknown as string, "x")
     ).rejects.toThrow("Page not found")
     expect(renamePage).not.toHaveBeenCalled()
+  })
+})
+
+describe("movePageAction", () => {
+  it("moves the page under a new parent and refreshes", async () => {
+    movePage.mockResolvedValue("moved")
+
+    await expect(movePageAction("p1", "p2")).resolves.toEqual({})
+    expect(movePage).toHaveBeenCalledWith("u1", "p1", "p2")
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it("moves the page to the top level when the parent is null", async () => {
+    movePage.mockResolvedValue("moved")
+
+    await expect(movePageAction("p1", null)).resolves.toEqual({})
+    expect(movePage).toHaveBeenCalledWith("u1", "p1", null)
+  })
+
+  it("returns an error for a parent the page can't move under", async () => {
+    movePage.mockResolvedValue("invalid-parent")
+
+    await expect(movePageAction("p1", "p1")).resolves.toEqual({
+      error: "The page can't be moved there.",
+    })
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it("rejects a page the user cannot see", async () => {
+    movePage.mockResolvedValue("not-found")
+    await expect(movePageAction("p1", "p2")).rejects.toThrow("Page not found")
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it("rejects malformed ids without touching the database", async () => {
+    await expect(
+      movePageAction(1 as unknown as string, "p2")
+    ).rejects.toThrow("Page not found")
+    await expect(
+      movePageAction("p1", 5 as unknown as string)
+    ).rejects.toThrow("Page not found")
+    await expect(movePageAction("p1", "")).rejects.toThrow("Page not found")
+    expect(movePage).not.toHaveBeenCalled()
   })
 })
 

@@ -1,5 +1,6 @@
 import "server-only"
 
+import { pageDescendantIds } from "@/lib/page-tree"
 import { prisma } from "@/lib/prisma"
 
 export type PageSummary = {
@@ -79,6 +80,42 @@ export async function renamePage(
     data: { title },
   })
   return count > 0
+}
+
+export type MovePageResult = "moved" | "not-found" | "invalid-parent"
+
+/**
+ * Moves a page the user can see under `parentId`, or to the top level when
+ * `parentId` is null. The new parent must be in the page's workspace and must
+ * not be the page itself or one of its descendants (that would make a cycle).
+ */
+export async function movePage(
+  userId: string,
+  pageId: string,
+  parentId: string | null
+): Promise<MovePageResult> {
+  const page = await prisma.page.findFirst({
+    where: { id: pageId, ...visibleTo(userId) },
+    select: { id: true, workspaceId: true },
+  })
+  if (!page) return "not-found"
+  if (parentId !== null) {
+    if (parentId === page.id) return "invalid-parent"
+    // The user can see the page, so they are a member of its workspace.
+    const workspacePages = await prisma.page.findMany({
+      where: { workspaceId: page.workspaceId },
+      select: { id: true, parentId: true },
+    })
+    if (!workspacePages.some((p) => p.id === parentId)) return "invalid-parent"
+    if (pageDescendantIds(workspacePages, page.id).has(parentId)) {
+      return "invalid-parent"
+    }
+  }
+  const { count } = await prisma.page.updateMany({
+    where: { id: pageId, ...visibleTo(userId) },
+    data: { parentId },
+  })
+  return count > 0 ? "moved" : "not-found"
 }
 
 /** Deletes a page the user can see. Returns false if it isn't visible. */

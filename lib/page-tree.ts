@@ -84,6 +84,57 @@ export function pageAncestors(
     .map((id) => ({ id, title: byId.get(id)!.title }))
 }
 
+/**
+ * Ids of every page nested under `pageId` (children, grandchildren, …),
+ * excluding the page itself. Safe on parent cycles.
+ */
+export function pageDescendantIds(
+  pages: Pick<PageTreeInput, "id" | "parentId">[],
+  pageId: string
+): Set<string> {
+  const childrenOf = new Map<string, string[]>()
+  for (const page of pages) {
+    if (!page.parentId) continue
+    const siblings = childrenOf.get(page.parentId) ?? []
+    siblings.push(page.id)
+    childrenOf.set(page.parentId, siblings)
+  }
+  const descendants = new Set<string>()
+  const stack = [pageId]
+  while (stack.length > 0) {
+    for (const child of childrenOf.get(stack.pop()!) ?? []) {
+      if (child === pageId || descendants.has(child)) continue
+      descendants.add(child)
+      stack.push(child)
+    }
+  }
+  return descendants
+}
+
+/** A page a page can be moved under, with its depth in the tree. */
+export type PageMoveTarget = { id: string; title: string; depth: number }
+
+/**
+ * Pages `pageId` can be moved under, in sidebar tree order: every page
+ * except the page itself and its descendants (which would make a cycle).
+ */
+export function pageMoveTargets(
+  pages: PageTreeInput[],
+  pageId: string
+): PageMoveTarget[] {
+  const targets: PageMoveTarget[] = []
+  const walk = (nodes: PageTreeNode[], depth: number) => {
+    for (const node of nodes) {
+      // Skipping the page skips its whole subtree too.
+      if (node.id === pageId) continue
+      targets.push({ id: node.id, title: node.title, depth })
+      walk(node.children, depth + 1)
+    }
+  }
+  walk(buildPageTree(pages), 0)
+  return targets
+}
+
 /** Remembered expand/collapse state of tree nodes, keyed by page id. */
 export type ExpandedState = Record<string, boolean>
 

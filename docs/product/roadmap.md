@@ -15,7 +15,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 - [x] Nested pages: create a sub-page under a page (PR #?)
 - [x] Expand and collapse tree nodes, remembering state (PR #?)
 - [x] Breadcrumbs showing the page's ancestors (PR #?)
-- [ ] Move a page to a new parent from a menu
+- [x] Move a page to a new parent from a menu (PR #?)
 
 ## Block editor
 
