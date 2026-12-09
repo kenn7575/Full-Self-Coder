@@ -28,6 +28,7 @@ import {
   deletePage,
   getPageForUser,
   listPagesForWorkspace,
+  movePage,
   renamePage,
 } from "./pages"
 
@@ -141,6 +142,73 @@ describe("renamePage", () => {
   it("returns false when the page is not visible to the user", async () => {
     pageUpdateMany.mockResolvedValue({ count: 0 })
     await expect(renamePage("u1", "p1", "x")).resolves.toBe(false)
+  })
+})
+
+describe("movePage", () => {
+  const workspacePages = [
+    { id: "a", parentId: null },
+    { id: "a1", parentId: "a" },
+    { id: "a1x", parentId: "a1" },
+    { id: "b", parentId: null },
+  ]
+
+  beforeEach(() => {
+    pageFindFirst.mockResolvedValue({ id: "a1", workspaceId: "w1" })
+    pageFindMany.mockResolvedValue(workspacePages)
+    pageUpdateMany.mockResolvedValue({ count: 1 })
+  })
+
+  it("moves a page under another page in its workspace", async () => {
+    await expect(movePage("u1", "a1", "b")).resolves.toBe("moved")
+    expect(pageFindFirst).toHaveBeenCalledWith({
+      where: { id: "a1", ...memberOf },
+      select: { id: true, workspaceId: true },
+    })
+    expect(pageFindMany).toHaveBeenCalledWith({
+      where: { workspaceId: "w1" },
+      select: { id: true, parentId: true },
+    })
+    expect(pageUpdateMany).toHaveBeenCalledWith({
+      where: { id: "a1", ...memberOf },
+      data: { parentId: "b" },
+    })
+  })
+
+  it("moves a page to the top level", async () => {
+    await expect(movePage("u1", "a1", null)).resolves.toBe("moved")
+    expect(pageUpdateMany).toHaveBeenCalledWith({
+      where: { id: "a1", ...memberOf },
+      data: { parentId: null },
+    })
+  })
+
+  it("returns not-found when the page isn't visible", async () => {
+    pageFindFirst.mockResolvedValue(null)
+    await expect(movePage("u1", "a1", "b")).resolves.toBe("not-found")
+    expect(pageUpdateMany).not.toHaveBeenCalled()
+  })
+
+  it("rejects moving a page under itself", async () => {
+    await expect(movePage("u1", "a1", "a1")).resolves.toBe("invalid-parent")
+    expect(pageUpdateMany).not.toHaveBeenCalled()
+  })
+
+  it("rejects moving a page under one of its descendants", async () => {
+    await expect(movePage("u1", "a1", "a1x")).resolves.toBe("invalid-parent")
+    expect(pageUpdateMany).not.toHaveBeenCalled()
+  })
+
+  it("rejects a parent outside the page's workspace", async () => {
+    await expect(movePage("u1", "a1", "elsewhere")).resolves.toBe(
+      "invalid-parent"
+    )
+    expect(pageUpdateMany).not.toHaveBeenCalled()
+  })
+
+  it("returns not-found when the page vanished before the update", async () => {
+    pageUpdateMany.mockResolvedValue({ count: 0 })
+    await expect(movePage("u1", "a1", "b")).resolves.toBe("not-found")
   })
 })
 

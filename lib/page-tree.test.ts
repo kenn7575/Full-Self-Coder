@@ -5,8 +5,59 @@ import {
   isPageExpanded,
   pageAncestorIds,
   pageAncestors,
+  pageDescendantIds,
+  pageMoveTargets,
   parseExpandedState,
 } from "./page-tree"
+
+describe("pageMoveTargets", () => {
+  const pages = [
+    { id: "a", title: "A", parentId: null },
+    { id: "a1", title: "A1", parentId: "a" },
+    { id: "a1x", title: "A1x", parentId: "a1" },
+    { id: "a2", title: "", parentId: "a" },
+    { id: "b", title: "B", parentId: null },
+  ]
+
+  it("lists every other page in tree order with its depth", () => {
+    expect(pageMoveTargets(pages, "b")).toEqual([
+      { id: "a", title: "A", depth: 0 },
+      { id: "a1", title: "A1", depth: 1 },
+      { id: "a1x", title: "A1x", depth: 2 },
+      { id: "a2", title: "", depth: 1 },
+    ])
+  })
+
+  it("excludes the page itself and all of its descendants", () => {
+    expect(pageMoveTargets(pages, "a1").map((t) => t.id)).toEqual([
+      "a",
+      "a2",
+      "b",
+    ])
+    expect(pageMoveTargets(pages, "a").map((t) => t.id)).toEqual(["b"])
+  })
+})
+
+describe("pageDescendantIds", () => {
+  it("collects children, grandchildren and so on", () => {
+    const pages = [
+      { id: "a", title: "A", parentId: null },
+      { id: "a1", title: "A1", parentId: "a" },
+      { id: "a1x", title: "A1x", parentId: "a1" },
+      { id: "b", title: "B", parentId: null },
+    ]
+    expect([...pageDescendantIds(pages, "a")].sort()).toEqual(["a1", "a1x"])
+    expect(pageDescendantIds(pages, "b").size).toBe(0)
+  })
+
+  it("terminates on a parent cycle", () => {
+    const pages = [
+      { id: "x", title: "X", parentId: "y" },
+      { id: "y", title: "Y", parentId: "x" },
+    ]
+    expect([...pageDescendantIds(pages, "x")]).toEqual(["y"])
+  })
+})
 
 describe("pageAncestors", () => {
   const pages = [

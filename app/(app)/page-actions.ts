@@ -8,6 +8,7 @@ import {
   createPage,
   createSubPage,
   deletePage,
+  movePage,
   renamePage,
 } from "@/lib/pages"
 import { requireUser } from "@/lib/session"
@@ -56,6 +57,31 @@ export async function renamePageAction(
   if ("error" in parsed) return { error: parsed.error }
   const renamed = await renamePage(user.id, pageId, parsed.title)
   if (!renamed) throw new Error("Page not found")
+  refresh()
+  return {}
+}
+
+export type MovePageActionResult = { error?: string }
+
+/**
+ * Moves a page under `parentId`, or to the top level when it is null.
+ * Visibility and cycle checks are enforced by `movePage`.
+ */
+export async function movePageAction(
+  pageId: string,
+  parentId: string | null
+): Promise<MovePageActionResult> {
+  const user = await requireUser()
+  if (typeof pageId !== "string" || !pageId) throw new Error("Page not found")
+  if (parentId !== null && (typeof parentId !== "string" || !parentId)) {
+    throw new Error("Page not found")
+  }
+  const result = await movePage(user.id, pageId, parentId)
+  if (result === "not-found") throw new Error("Page not found")
+  if (result === "invalid-parent") {
+    return { error: "The page can't be moved there." }
+  }
+  // Refresh the shared layout so the sidebar tree and breadcrumbs update.
   refresh()
   return {}
 }

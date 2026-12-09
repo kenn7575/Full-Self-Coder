@@ -1,11 +1,17 @@
 "use client"
 
-import { FilePlusIcon, MoreHorizontalIcon, Trash2Icon } from "lucide-react"
+import {
+  CornerUpRightIcon,
+  FilePlusIcon,
+  MoreHorizontalIcon,
+  Trash2Icon,
+} from "lucide-react"
 import { useState, useTransition } from "react"
 
 import {
   createSubPageAction,
   deletePageAction,
+  movePageAction,
 } from "@/app/(app)/page-actions"
 import {
   AlertDialog,
@@ -22,18 +28,50 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { displayPageTitle } from "@/lib/page-title"
+import type { PageMoveTarget } from "@/lib/page-tree"
 
-/** "…" menu on a page: "Add sub-page" and a confirmed "Delete page". */
-export function PageMenu({ pageId }: { pageId: string }) {
+// Radio value for "no parent"; page ids are never empty, so it can't collide.
+const TOP_LEVEL = ""
+
+/**
+ * "…" menu on a page: "Add sub-page", "Move to" (the top level, or any page
+ * that isn't this page or nested under it) and a confirmed "Delete page".
+ */
+export function PageMenu({
+  pageId,
+  parentId,
+  moveTargets,
+}: {
+  pageId: string
+  parentId: string | null
+  moveTargets: PageMoveTarget[]
+}) {
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [moveError, setMoveError] = useState<string>()
   const [isPending, startTransition] = useTransition()
 
   function onAddSubPage() {
     startTransition(async () => {
       await createSubPageAction(pageId)
+    })
+  }
+
+  function onMove(value: string) {
+    const newParentId = value === TOP_LEVEL ? null : value
+    if (newParentId === parentId) return
+    setMoveError(undefined)
+    startTransition(async () => {
+      const result = await movePageAction(pageId, newParentId)
+      if (result.error) setMoveError(result.error)
     })
   }
 
@@ -44,7 +82,12 @@ export function PageMenu({ pageId }: { pageId: string }) {
   }
 
   return (
-    <>
+    <div className="flex shrink-0 items-center gap-2">
+      {moveError ? (
+        <p role="alert" className="text-xs text-destructive">
+          {moveError}
+        </p>
+      ) : null}
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -59,6 +102,35 @@ export function PageMenu({ pageId }: { pageId: string }) {
               <FilePlusIcon />
               Add sub-page
             </DropdownMenuItem>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger disabled={isPending}>
+                <CornerUpRightIcon />
+                Move to
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="max-h-80 max-w-64 overflow-y-auto">
+                <DropdownMenuRadioGroup
+                  value={parentId ?? TOP_LEVEL}
+                  onValueChange={onMove}
+                >
+                  <DropdownMenuRadioItem value={TOP_LEVEL} closeOnClick>
+                    Top level
+                  </DropdownMenuRadioItem>
+                  {moveTargets.map((target) => (
+                    <DropdownMenuRadioItem
+                      key={target.id}
+                      value={target.id}
+                      closeOnClick
+                      // Indent nested pages to mirror the sidebar tree.
+                      style={{ paddingLeft: `${0.5 + target.depth * 0.75}rem` }}
+                    >
+                      <span className="truncate">
+                        {displayPageTitle(target.title)}
+                      </span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
@@ -93,6 +165,6 @@ export function PageMenu({ pageId }: { pageId: string }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+    </div>
   )
 }

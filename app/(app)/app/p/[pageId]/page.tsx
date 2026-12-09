@@ -5,7 +5,7 @@ import { PageBreadcrumbs } from "@/components/pages/page-breadcrumbs"
 import { PageMenu } from "@/components/pages/page-menu"
 import { PageTitle } from "@/components/pages/page-title"
 import { displayPageTitle, PAGE_TITLE_MAX_LENGTH } from "@/lib/page-title"
-import { pageAncestors } from "@/lib/page-tree"
+import { pageAncestors, pageMoveTargets } from "@/lib/page-tree"
 import { getPageForUser, listPagesForWorkspace } from "@/lib/pages"
 import { requireUser } from "@/lib/session"
 
@@ -32,12 +32,19 @@ export default async function PageView({
   // The page's own workspace, which may not be the active one.
   const workspacePages = await listPagesForWorkspace(user.id, page.workspaceId)
   const ancestors = pageAncestors(workspacePages, page.id)
+  const parentId =
+    workspacePages.find((p) => p.id === page.id)?.parentId ?? null
+  const moveTargets = pageMoveTargets(workspacePages, page.id)
 
   return (
     <article className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-4">
         <PageBreadcrumbs ancestors={ancestors} page={page} />
-        <PageMenu pageId={page.id} />
+        <PageMenu
+          pageId={page.id}
+          parentId={parentId}
+          moveTargets={moveTargets}
+        />
       </div>
       {/* Keyed so a rename elsewhere resets the uncontrolled input. */}
       <PageTitle
