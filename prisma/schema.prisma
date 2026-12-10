@@ -125,6 +125,7 @@ model Page {
   parentId    String?
   parent      Page?     @relation("PageChildren", fields: [parentId], references: [id], onDelete: Cascade)
   children    Page[]    @relation("PageChildren")
+  blocks      Block[]
   // Who created the page; set to null if that user is deleted.
   createdById String?
   createdBy   User?     @relation("PageCreator", fields: [createdById], references: [id], onDelete: SetNull)
@@ -134,4 +135,23 @@ model Page {
   @@index([workspaceId])
   @@index([parentId])
   @@map("page")
+}
+
+// A content block on a page. Blocks are listed by `position` (ascending); a
+// new block between two others takes the midpoint, so inserts never renumber.
+model Block {
+  id        String   @id @default(cuid())
+  pageId    String
+  page      Page     @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  // The block kind. Only "text" exists so far; later kinds (headings, lists,
+  // ...) add new values without a schema change.
+  type      String   @default("text")
+  // Plain text for now.
+  content   String   @default("")
+  position  Float
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([pageId, position])
+  @@map("block")
 }

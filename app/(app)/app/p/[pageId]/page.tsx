@@ -2,8 +2,9 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
 import { PageBreadcrumbs } from "@/components/pages/page-breadcrumbs"
+import { PageBody } from "@/components/pages/page-body"
 import { PageMenu } from "@/components/pages/page-menu"
-import { PageTitle } from "@/components/pages/page-title"
+import { listBlocksForPage } from "@/lib/blocks"
 import { displayPageTitle, PAGE_TITLE_MAX_LENGTH } from "@/lib/page-title"
 import { pageAncestors, pageMoveTargets } from "@/lib/page-tree"
 import { getPageForUser, listPagesForWorkspace } from "@/lib/pages"
@@ -30,7 +31,10 @@ export default async function PageView({
   const { pageId } = await params
   const { user, page } = await loadPage(pageId)
   // The page's own workspace, which may not be the active one.
-  const workspacePages = await listPagesForWorkspace(user.id, page.workspaceId)
+  const [workspacePages, blocks] = await Promise.all([
+    listPagesForWorkspace(user.id, page.workspaceId),
+    listBlocksForPage(user.id, page.id),
+  ])
   const ancestors = pageAncestors(workspacePages, page.id)
   const parentId =
     workspacePages.find((p) => p.id === page.id)?.parentId ?? null
@@ -46,12 +50,13 @@ export default async function PageView({
           moveTargets={moveTargets}
         />
       </div>
-      {/* Keyed so a rename elsewhere resets the uncontrolled input. */}
-      <PageTitle
-        key={page.title}
+      {/* Keyed so opening another page resets the editor's block state. */}
+      <PageBody
+        key={page.id}
         pageId={page.id}
         title={page.title}
-        maxLength={PAGE_TITLE_MAX_LENGTH}
+        titleMaxLength={PAGE_TITLE_MAX_LENGTH}
+        blocks={blocks}
       />
     </article>
   )
