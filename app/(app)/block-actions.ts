@@ -1,0 +1,57 @@
+"use server"
+
+import { type BlockSummary, parseBlockText } from "@/lib/block-content"
+import { createTextBlock, deleteBlock, updateBlockText } from "@/lib/blocks"
+import { requireUser } from "@/lib/session"
+
+// The block editor keeps its own state, so these actions return data instead
+// of refreshing the route (a refresh would reset text being typed).
+
+/**
+ * Creates an empty text block on a page, after `afterBlockId` or at the end
+ * when it is null. Visibility is enforced by `createTextBlock`.
+ */
+export async function createTextBlockAction(
+  pageId: string,
+  afterBlockId: string | null
+): Promise<BlockSummary> {
+  const user = await requireUser()
+  if (typeof pageId !== "string" || !pageId) throw new Error("Page not found")
+  if (
+    afterBlockId !== null &&
+    (typeof afterBlockId !== "string" || !afterBlockId)
+  ) {
+    throw new Error("Block not found")
+  }
+  const block = await createTextBlock(user.id, pageId, afterBlockId)
+  if (!block) throw new Error("Page not found")
+  return block
+}
+
+export type UpdateBlockTextResult = { error?: string }
+
+/** Saves a text block's content. */
+export async function updateBlockTextAction(
+  blockId: string,
+  text: string
+): Promise<UpdateBlockTextResult> {
+  const user = await requireUser()
+  if (typeof blockId !== "string" || !blockId) {
+    throw new Error("Block not found")
+  }
+  const parsed = parseBlockText(text)
+  if ("error" in parsed) return { error: parsed.error }
+  const updated = await updateBlockText(user.id, blockId, parsed.text)
+  if (!updated) throw new Error("Block not found")
+  return {}
+}
+
+/** Deletes a block. */
+export async function deleteBlockAction(blockId: string) {
+  const user = await requireUser()
+  if (typeof blockId !== "string" || !blockId) {
+    throw new Error("Block not found")
+  }
+  const deleted = await deleteBlock(user.id, blockId)
+  if (!deleted) throw new Error("Block not found")
+}

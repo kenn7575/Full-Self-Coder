@@ -1,0 +1,117 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+const requireUser = vi.fn()
+const createTextBlock = vi.fn()
+const updateBlockText = vi.fn()
+const deleteBlock = vi.fn()
+
+vi.mock("@/lib/session", () => ({
+  requireUser: (...args: unknown[]) => requireUser(...args),
+}))
+
+vi.mock("@/lib/blocks", () => ({
+  createTextBlock: (...args: unknown[]) => createTextBlock(...args),
+  updateBlockText: (...args: unknown[]) => updateBlockText(...args),
+  deleteBlock: (...args: unknown[]) => deleteBlock(...args),
+}))
+
+import { BLOCK_TEXT_MAX_LENGTH } from "@/lib/block-content"
+
+import {
+  createTextBlockAction,
+  deleteBlockAction,
+  updateBlockTextAction,
+} from "./block-actions"
+
+beforeEach(() => {
+  requireUser.mockReset().mockResolvedValue({ id: "u1", name: "Ada" })
+  createTextBlock.mockReset()
+  updateBlockText.mockReset()
+  deleteBlock.mockReset()
+})
+
+describe("createTextBlockAction", () => {
+  it("creates a text block after the given block and returns it", async () => {
+    const block = { id: "b2", type: "text", content: "" }
+    createTextBlock.mockResolvedValue(block)
+
+    await expect(createTextBlockAction("p1", "b1")).resolves.toBe(block)
+    expect(createTextBlock).toHaveBeenCalledWith("u1", "p1", "b1")
+  })
+
+  it("appends when no block is given", async () => {
+    createTextBlock.mockResolvedValue({ id: "b1" })
+
+    await createTextBlockAction("p1", null)
+    expect(createTextBlock).toHaveBeenCalledWith("u1", "p1", null)
+  })
+
+  it("fails when the page or block isn't found", async () => {
+    createTextBlock.mockResolvedValue(null)
+
+    await expect(createTextBlockAction("p1", null)).rejects.toThrow(
+      "Page not found"
+    )
+  })
+
+  it("rejects bad ids without touching the database", async () => {
+    await expect(createTextBlockAction("", null)).rejects.toThrow(
+      "Page not found"
+    )
+    await expect(
+      createTextBlockAction("p1", 3 as unknown as string)
+    ).rejects.toThrow("Block not found")
+    expect(createTextBlock).not.toHaveBeenCalled()
+  })
+
+  it("requires a signed-in user", async () => {
+    requireUser.mockRejectedValue(new Error("NEXT_REDIRECT"))
+
+    await expect(createTextBlockAction("p1", null)).rejects.toThrow(
+      "NEXT_REDIRECT"
+    )
+    expect(createTextBlock).not.toHaveBeenCalled()
+  })
+})
+
+describe("updateBlockTextAction", () => {
+  it("saves the block's text", async () => {
+    updateBlockText.mockResolvedValue(true)
+
+    await expect(updateBlockTextAction("b1", "Hello")).resolves.toEqual({})
+    expect(updateBlockText).toHaveBeenCalledWith("u1", "b1", "Hello")
+  })
+
+  it("returns an error for text over the limit", async () => {
+    const result = await updateBlockTextAction(
+      "b1",
+      "a".repeat(BLOCK_TEXT_MAX_LENGTH + 1)
+    )
+
+    expect(result.error).toMatch(/characters or fewer/)
+    expect(updateBlockText).not.toHaveBeenCalled()
+  })
+
+  it("fails when the block isn't visible", async () => {
+    updateBlockText.mockResolvedValue(false)
+
+    await expect(updateBlockTextAction("b1", "Hello")).rejects.toThrow(
+      "Block not found"
+    )
+  })
+})
+
+describe("deleteBlockAction", () => {
+  it("deletes the block", async () => {
+    deleteBlock.mockResolvedValue(true)
+
+    await deleteBlockAction("b1")
+    expect(deleteBlock).toHaveBeenCalledWith("u1", "b1")
+  })
+
+  it("fails when the block isn't visible", async () => {
+    deleteBlock.mockResolvedValue(false)
+
+    await expect(deleteBlockAction("b1")).rejects.toThrow("Block not found")
+  })
+})

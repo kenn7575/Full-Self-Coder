@@ -7,16 +7,19 @@ import { displayPageTitle } from "@/lib/page-title"
 
 /**
  * The page's title as an always-editable heading. Saves on Enter or when
- * focus leaves the field; Escape reverts unsaved edits.
+ * focus leaves the field; Escape reverts unsaved edits. `onEnter` runs after
+ * Enter, so the caller can move focus on into the page.
  */
 export function PageTitle({
   pageId,
   title,
   maxLength,
+  onEnter,
 }: {
   pageId: string
   title: string
   maxLength: number
+  onEnter?: () => void
 }) {
   const errorId = useId()
   const [error, setError] = useState<string>()
@@ -51,6 +54,7 @@ export function PageTitle({
           if (e.key === "Enter") {
             e.preventDefault()
             save(e.currentTarget)
+            onEnter?.()
           } else if (e.key === "Escape") {
             e.currentTarget.value = title
             setError(undefined)
