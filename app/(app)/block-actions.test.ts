@@ -4,6 +4,7 @@ const requireUser = vi.fn()
 const createTextBlock = vi.fn()
 const updateBlockText = vi.fn()
 const deleteBlock = vi.fn()
+const turnBlockInto = vi.fn()
 
 vi.mock("@/lib/session", () => ({
   requireUser: (...args: unknown[]) => requireUser(...args),
@@ -13,6 +14,7 @@ vi.mock("@/lib/blocks", () => ({
   createTextBlock: (...args: unknown[]) => createTextBlock(...args),
   updateBlockText: (...args: unknown[]) => updateBlockText(...args),
   deleteBlock: (...args: unknown[]) => deleteBlock(...args),
+  turnBlockInto: (...args: unknown[]) => turnBlockInto(...args),
 }))
 
 import { BLOCK_TEXT_MAX_LENGTH } from "@/lib/block-content"
@@ -20,6 +22,7 @@ import { BLOCK_TEXT_MAX_LENGTH } from "@/lib/block-content"
 import {
   createTextBlockAction,
   deleteBlockAction,
+  turnBlockIntoAction,
   updateBlockTextAction,
 } from "./block-actions"
 
@@ -28,6 +31,7 @@ beforeEach(() => {
   createTextBlock.mockReset()
   updateBlockText.mockReset()
   deleteBlock.mockReset()
+  turnBlockInto.mockReset()
 })
 
 describe("createTextBlockAction", () => {
@@ -98,6 +102,52 @@ describe("updateBlockTextAction", () => {
     await expect(updateBlockTextAction("b1", "Hello")).rejects.toThrow(
       "Block not found"
     )
+  })
+})
+
+describe("turnBlockIntoAction", () => {
+  it("saves the block's new type with its text", async () => {
+    turnBlockInto.mockResolvedValue(true)
+
+    await expect(
+      turnBlockIntoAction("b1", "heading_1", "Title")
+    ).resolves.toEqual({})
+    expect(turnBlockInto).toHaveBeenCalledWith("u1", "b1", "heading_1", "Title")
+  })
+
+  it("rejects an unknown block type without touching the database", async () => {
+    await expect(
+      turnBlockIntoAction("b1", "heading_7", "Title")
+    ).rejects.toThrow("Invalid block type")
+    expect(turnBlockInto).not.toHaveBeenCalled()
+  })
+
+  it("returns an error for text over the limit", async () => {
+    const result = await turnBlockIntoAction(
+      "b1",
+      "text",
+      "a".repeat(BLOCK_TEXT_MAX_LENGTH + 1)
+    )
+
+    expect(result.error).toMatch(/characters or fewer/)
+    expect(turnBlockInto).not.toHaveBeenCalled()
+  })
+
+  it("fails when the block isn't visible", async () => {
+    turnBlockInto.mockResolvedValue(false)
+
+    await expect(turnBlockIntoAction("b1", "text", "")).rejects.toThrow(
+      "Block not found"
+    )
+  })
+
+  it("requires a signed-in user", async () => {
+    requireUser.mockRejectedValue(new Error("NEXT_REDIRECT"))
+
+    await expect(turnBlockIntoAction("b1", "text", "")).rejects.toThrow(
+      "NEXT_REDIRECT"
+    )
+    expect(turnBlockInto).not.toHaveBeenCalled()
   })
 })
 

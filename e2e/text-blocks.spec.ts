@@ -43,6 +43,9 @@ test("write, split and delete plain text blocks on a page", async ({
   await page.keyboard.type("Inserted")
   // Blur saves.
   await title.focus()
+  await expect(
+    page.getByRole("region", { name: "Page content" })
+  ).toHaveAttribute("aria-busy", "false")
 
   // Text and order persist across reloads.
   await page.reload()
@@ -56,6 +59,10 @@ test("write, split and delete plain text blocks on a page", async ({
   await blocks.nth(1).press("Backspace")
   await expect(blocks).toHaveCount(2)
   await expect(blocks.first()).toBeFocused()
+  // Let the delete reach the server before reloading.
+  await expect(
+    page.getByRole("region", { name: "Page content" })
+  ).toHaveAttribute("aria-busy", "false")
 
   await page.reload()
   await expect(blocks).toHaveCount(2)

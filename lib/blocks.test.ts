@@ -24,6 +24,7 @@ import {
   createTextBlock,
   deleteBlock,
   listBlocksForPage,
+  turnBlockInto,
   updateBlockText,
 } from "./blocks"
 
@@ -143,6 +144,26 @@ describe("updateBlockText", () => {
     blockUpdateMany.mockResolvedValue({ count: 0 })
 
     await expect(updateBlockText("u1", "b1", "Hello")).resolves.toBe(false)
+  })
+})
+
+describe("turnBlockInto", () => {
+  it("sets a visible block's type and text together", async () => {
+    blockUpdateMany.mockResolvedValue({ count: 1 })
+
+    await expect(
+      turnBlockInto("u1", "b1", "heading_2", "Title")
+    ).resolves.toBe(true)
+    expect(blockUpdateMany).toHaveBeenCalledWith({
+      where: { id: "b1", ...blockVisible },
+      data: { type: "heading_2", content: "Title" },
+    })
+  })
+
+  it("returns false when the block isn't visible", async () => {
+    blockUpdateMany.mockResolvedValue({ count: 0 })
+
+    await expect(turnBlockInto("u1", "b1", "text", "")).resolves.toBe(false)
   })
 })
 
