@@ -12,10 +12,18 @@ import {
 import {
   createTextBlockAction,
   deleteBlockAction,
+  turnBlockIntoAction,
   updateBlockTextAction,
 } from "@/app/(app)/block-actions"
 import { Button } from "@/components/ui/button"
-import { BLOCK_TEXT_MAX_LENGTH, type BlockSummary } from "@/lib/block-content"
+import {
+  BLOCK_TEXT_MAX_LENGTH,
+  type BlockSummary,
+  type BlockType,
+  headingLevel,
+  headingShortcut,
+} from "@/lib/block-content"
+import { cn } from "@/lib/utils"
 
 export type BlockEditorHandle = {
   /** Focuses the first block, creating one if the page is empty. */
@@ -26,10 +34,45 @@ type Focus = { id: string; caret: "start" | "end" }
 
 const SAVE_DELAY_MS = 500
 
+const fieldClass =
+  "field-sizing-content -mx-1 min-h-7 resize-none rounded-md bg-transparent px-1 py-0.5 leading-relaxed outline-none placeholder:text-muted-foreground/60 placeholder:opacity-0 focus:placeholder:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/30"
+
+/** Accessible label, placeholder and type styles for a block kind. */
+function blockLook(type: string) {
+  switch (headingLevel(type)) {
+    case 1:
+      return {
+        label: "Heading 1",
+        placeholder: "Heading 1",
+        className: "mt-6 text-3xl leading-tight font-bold",
+      }
+    case 2:
+      return {
+        label: "Heading 2",
+        placeholder: "Heading 2",
+        className: "mt-4 text-2xl leading-tight font-semibold",
+      }
+    case 3:
+      return {
+        label: "Heading 3",
+        placeholder: "Heading 3",
+        className: "mt-2 text-xl leading-snug font-semibold",
+      }
+    default:
+      return {
+        label: "Text block",
+        placeholder: "Type something… (# for a heading)",
+        className: "",
+      }
+  }
+}
+
 /**
  * The page's blocks as plain text fields. Text saves shortly after typing
- * pauses and when focus leaves a block. Enter adds an empty block below (Shift+Enter is a line break) and
- * Backspace in an empty block deletes it.
+ * pauses and when focus leaves a block. Enter adds an empty text block below
+ * (Shift+Enter is a line break) and Backspace in an empty block deletes it.
+ * Typing "# ", "## " or "### " at the start of a text block turns it into a
+ * heading; Backspace at the start of a heading turns it back into text.
  */
 export function BlockEditor({
   pageId,
@@ -107,6 +150,19 @@ export function BlockEditor({
     })
   }
 
+  /** Changes a block's type, saving its current text in the same write. */
+  function turnInto(id: string, type: BlockType, text: string) {
+    cancelPendingSave(id)
+    saved.current.set(id, text)
+    setBlocks((current) =>
+      current.map((b) => (b.id === id ? { ...b, type } : b))
+    )
+    run(async () => {
+      const result = await turnBlockIntoAction(id, type, text)
+      if (result.error) setError(result.error)
+    })
+  }
+
   function addBlockAfter(afterId: string | null) {
     run(async () => {
       const block = await createTextBlockAction(pageId, afterId)
@@ -150,35 +206,64 @@ export function BlockEditor({
       aria-busy={isPending}
       className="flex flex-col gap-1"
     >
-      {blocks.map((block) => (
-        <textarea
-          key={block.id}
-          ref={(el) => {
-            if (el) fields.current.set(block.id, el)
-            else fields.current.delete(block.id)
-          }}
-          aria-label="Text block"
-          defaultValue={block.content}
-          maxLength={BLOCK_TEXT_MAX_LENGTH}
-          rows={1}
-          placeholder="Type something…"
-          className="field-sizing-content -mx-1 min-h-7 resize-none rounded-md bg-transparent px-1 py-0.5 leading-relaxed outline-none placeholder:text-muted-foreground/60 placeholder:opacity-0 focus:placeholder:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/30"
-          onChange={(e) => scheduleSave(block.id, e.currentTarget.value)}
-          onBlur={(e) => save(block.id, e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return
-            const field = e.currentTarget
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault()
-              save(block.id, field.value)
-              addBlockAfter(block.id)
-            } else if (e.key === "Backspace" && field.value === "") {
-              e.preventDefault()
-              removeBlock(block.id)
-            }
-          }}
-        />
-      ))}
+      {blocks.map((block) => {
+        const look = blockLook(block.type)
+        return (
+          <textarea
+            key={block.id}
+            ref={(el) => {
+              if (el) fields.current.set(block.id, el)
+              else fields.current.delete(block.id)
+            }}
+            aria-label={look.label}
+            defaultValue={block.content}
+            maxLength={BLOCK_TEXT_MAX_LENGTH}
+            rows={1}
+            placeholder={look.placeholder}
+            className={cn(fieldClass, look.className)}
+            onChange={(e) => {
+              const field = e.currentTarget
+              const shortcut =
+                block.type === "text" ? headingShortcut(field.value) : null
+              // Only when the marker was just typed (the caret sits right
+              // after it), so later edits to "# ..." text don't convert it.
+              if (
+                shortcut &&
+                field.selectionStart ===
+                  field.value.length - shortcut.text.length
+              ) {
+                field.value = shortcut.text
+                field.setSelectionRange(0, 0)
+                turnInto(block.id, shortcut.type, shortcut.text)
+                return
+              }
+              scheduleSave(block.id, field.value)
+            }}
+            onBlur={(e) => save(block.id, e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              const field = e.currentTarget
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault()
+                save(block.id, field.value)
+                addBlockAfter(block.id)
+              } else if (
+                e.key === "Backspace" &&
+                block.type !== "text" &&
+                field.selectionStart === 0 &&
+                field.selectionEnd === 0
+              ) {
+                // Like Notion: the first Backspace drops the heading style.
+                e.preventDefault()
+                turnInto(block.id, "text", field.value)
+              } else if (e.key === "Backspace" && field.value === "") {
+                e.preventDefault()
+                removeBlock(block.id)
+              }
+            }}
+          />
+        )
+      })}
       {blocks.length === 0 && (
         <Button
           variant="ghost"

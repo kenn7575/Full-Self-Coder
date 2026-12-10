@@ -1,6 +1,6 @@
 import "server-only"
 
-import type { BlockSummary } from "@/lib/block-content"
+import type { BlockSummary, BlockType } from "@/lib/block-content"
 import { positionBetween } from "@/lib/block-position"
 import { prisma } from "@/lib/prisma"
 
@@ -72,6 +72,23 @@ export async function updateBlockText(
   const { count } = await prisma.block.updateMany({
     where: { id: blockId, page: pageVisibleTo(userId) },
     data: { content },
+  })
+  return count > 0
+}
+
+/**
+ * Changes a visible block's type, saving its text in the same write so the
+ * two never disagree. Returns false if it isn't visible.
+ */
+export async function turnBlockInto(
+  userId: string,
+  blockId: string,
+  type: BlockType,
+  content: string
+): Promise<boolean> {
+  const { count } = await prisma.block.updateMany({
+    where: { id: blockId, page: pageVisibleTo(userId) },
+    data: { type, content },
   })
   return count > 0
 }

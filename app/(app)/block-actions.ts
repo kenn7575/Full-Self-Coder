@@ -1,7 +1,16 @@
 "use server"
 
-import { type BlockSummary, parseBlockText } from "@/lib/block-content"
-import { createTextBlock, deleteBlock, updateBlockText } from "@/lib/blocks"
+import {
+  type BlockSummary,
+  isBlockType,
+  parseBlockText,
+} from "@/lib/block-content"
+import {
+  createTextBlock,
+  deleteBlock,
+  turnBlockInto,
+  updateBlockText,
+} from "@/lib/blocks"
 import { requireUser } from "@/lib/session"
 
 // The block editor keeps its own state, so these actions return data instead
@@ -42,6 +51,24 @@ export async function updateBlockTextAction(
   const parsed = parseBlockText(text)
   if ("error" in parsed) return { error: parsed.error }
   const updated = await updateBlockText(user.id, blockId, parsed.text)
+  if (!updated) throw new Error("Block not found")
+  return {}
+}
+
+/** Turns a block into another type (e.g. a heading), saving its text too. */
+export async function turnBlockIntoAction(
+  blockId: string,
+  type: string,
+  text: string
+): Promise<UpdateBlockTextResult> {
+  const user = await requireUser()
+  if (typeof blockId !== "string" || !blockId) {
+    throw new Error("Block not found")
+  }
+  if (!isBlockType(type)) throw new Error("Invalid block type")
+  const parsed = parseBlockText(text)
+  if ("error" in parsed) return { error: parsed.error }
+  const updated = await turnBlockInto(user.id, blockId, type, parsed.text)
   if (!updated) throw new Error("Block not found")
   return {}
 }
