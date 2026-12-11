@@ -5,6 +5,10 @@ import {
   headingLevel,
   headingShortcut,
   isBlockType,
+  isListType,
+  listNumbers,
+  markdownShortcut,
+  nextBlockType,
   parseBlockText,
 } from "./block-content"
 
@@ -36,8 +40,15 @@ describe("parseBlockText", () => {
 })
 
 describe("isBlockType", () => {
-  it("accepts text and the three heading levels", () => {
-    for (const type of ["text", "heading_1", "heading_2", "heading_3"]) {
+  it("accepts text, the three heading levels and both lists", () => {
+    for (const type of [
+      "text",
+      "heading_1",
+      "heading_2",
+      "heading_3",
+      "bulleted_list",
+      "numbered_list",
+    ]) {
       expect(isBlockType(type)).toBe(true)
     }
   })
@@ -81,5 +92,81 @@ describe("headingShortcut", () => {
     expect(headingShortcut("Not # a heading")).toBeNull()
     expect(headingShortcut(" # indented")).toBeNull()
     expect(headingShortcut("")).toBeNull()
+  })
+})
+
+describe("markdownShortcut", () => {
+  it("turns # markers into headings", () => {
+    expect(markdownShortcut("## Hi")).toEqual({ type: "heading_2", text: "Hi" })
+  })
+
+  it("turns a leading - or * plus a space into a bulleted list item", () => {
+    expect(markdownShortcut("- Milk")).toEqual({
+      type: "bulleted_list",
+      text: "Milk",
+    })
+    expect(markdownShortcut("* ")).toEqual({ type: "bulleted_list", text: "" })
+  })
+
+  it("turns a leading number with . or ) plus a space into a numbered list item", () => {
+    expect(markdownShortcut("1. First")).toEqual({
+      type: "numbered_list",
+      text: "First",
+    })
+    expect(markdownShortcut("12) ")).toEqual({
+      type: "numbered_list",
+      text: "",
+    })
+  })
+
+  it("ignores text without a shortcut", () => {
+    for (const value of ["-Milk", "1.First", "a. x", " - x", "Hello - x", ""]) {
+      expect(markdownShortcut(value)).toBeNull()
+    }
+  })
+})
+
+describe("isListType", () => {
+  it("is true only for list blocks", () => {
+    expect(isListType("bulleted_list")).toBe(true)
+    expect(isListType("numbered_list")).toBe(true)
+    expect(isListType("text")).toBe(false)
+    expect(isListType("heading_1")).toBe(false)
+  })
+})
+
+describe("nextBlockType", () => {
+  it("continues a list, and starts text after anything else", () => {
+    expect(nextBlockType("bulleted_list")).toBe("bulleted_list")
+    expect(nextBlockType("numbered_list")).toBe("numbered_list")
+    expect(nextBlockType("heading_1")).toBe("text")
+    expect(nextBlockType("text")).toBe("text")
+  })
+})
+
+describe("listNumbers", () => {
+  it("numbers consecutive numbered items from 1, restarting after other blocks", () => {
+    const numbers = listNumbers([
+      { id: "a", type: "numbered_list" },
+      { id: "b", type: "numbered_list" },
+      { id: "c", type: "text" },
+      { id: "d", type: "numbered_list" },
+      { id: "e", type: "bulleted_list" },
+      { id: "f", type: "numbered_list" },
+      { id: "g", type: "numbered_list" },
+      { id: "h", type: "numbered_list" },
+    ])
+    expect(Object.fromEntries(numbers)).toEqual({
+      a: 1,
+      b: 2,
+      d: 1,
+      f: 1,
+      g: 2,
+      h: 3,
+    })
+  })
+
+  it("is empty when there are no numbered items", () => {
+    expect(listNumbers([{ id: "a", type: "text" }]).size).toBe(0)
   })
 })

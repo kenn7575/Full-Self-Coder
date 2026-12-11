@@ -40,14 +40,33 @@ describe("createTextBlockAction", () => {
     createTextBlock.mockResolvedValue(block)
 
     await expect(createTextBlockAction("p1", "b1")).resolves.toBe(block)
-    expect(createTextBlock).toHaveBeenCalledWith("u1", "p1", "b1")
+    expect(createTextBlock).toHaveBeenCalledWith("u1", "p1", "b1", "text")
   })
 
   it("appends when no block is given", async () => {
     createTextBlock.mockResolvedValue({ id: "b1" })
 
     await createTextBlockAction("p1", null)
-    expect(createTextBlock).toHaveBeenCalledWith("u1", "p1", null)
+    expect(createTextBlock).toHaveBeenCalledWith("u1", "p1", null, "text")
+  })
+
+  it("creates a block of the given type", async () => {
+    createTextBlock.mockResolvedValue({ id: "b2" })
+
+    await createTextBlockAction("p1", "b1", "numbered_list")
+    expect(createTextBlock).toHaveBeenCalledWith(
+      "u1",
+      "p1",
+      "b1",
+      "numbered_list"
+    )
+  })
+
+  it("rejects an unknown block type", async () => {
+    await expect(
+      createTextBlockAction("p1", "b1", "table" as never)
+    ).rejects.toThrow("Invalid block type")
+    expect(createTextBlock).not.toHaveBeenCalled()
   })
 
   it("fails when the page or block isn't found", async () => {

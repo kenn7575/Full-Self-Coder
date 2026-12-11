@@ -21,7 +21,10 @@ import {
   type BlockSummary,
   type BlockType,
   headingLevel,
-  headingShortcut,
+  isListType,
+  listNumbers,
+  markdownShortcut,
+  nextBlockType,
 } from "@/lib/block-content"
 import { cn } from "@/lib/utils"
 
@@ -38,7 +41,17 @@ const fieldClass =
   "field-sizing-content -mx-1 min-h-7 resize-none rounded-md bg-transparent px-1 py-0.5 leading-relaxed outline-none placeholder:text-muted-foreground/60 placeholder:opacity-0 focus:placeholder:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/30"
 
 /** Accessible label, placeholder and type styles for a block kind. */
-function blockLook(type: string) {
+function blockLook(type: string, listNumber?: number) {
+  if (type === "bulleted_list") {
+    return { label: "Bulleted list item", placeholder: "List", className: "" }
+  }
+  if (type === "numbered_list") {
+    return {
+      label: `Numbered list item ${listNumber ?? 1}`,
+      placeholder: "List",
+      className: "",
+    }
+  }
   switch (headingLevel(type)) {
     case 1:
       return {
@@ -61,7 +74,7 @@ function blockLook(type: string) {
     default:
       return {
         label: "Text block",
-        placeholder: "Type something… (# for a heading)",
+        placeholder: "Type something… (# heading, - list, 1. numbered)",
         className: "",
       }
   }
@@ -72,7 +85,9 @@ function blockLook(type: string) {
  * pauses and when focus leaves a block. Enter adds an empty text block below
  * (Shift+Enter is a line break) and Backspace in an empty block deletes it.
  * Typing "# ", "## " or "### " at the start of a text block turns it into a
- * heading; Backspace at the start of a heading turns it back into text.
+ * heading, "- " or "* " into a bulleted list item and "1. " into a numbered
+ * one; Backspace at the start of any of these turns it back into text.
+ * Enter in a list item continues the list; Enter in an empty one ends it.
  */
 export function BlockEditor({
   pageId,
@@ -163,9 +178,9 @@ export function BlockEditor({
     })
   }
 
-  function addBlockAfter(afterId: string | null) {
+  function addBlockAfter(afterId: string | null, type: BlockType = "text") {
     run(async () => {
-      const block = await createTextBlockAction(pageId, afterId)
+      const block = await createTextBlockAction(pageId, afterId, type)
       saved.current.set(block.id, block.content)
       setBlocks((current) => {
         const index = afterId
@@ -200,6 +215,8 @@ export function BlockEditor({
     },
   }))
 
+  const numbers = listNumbers(blocks)
+
   return (
     <section
       aria-label="Page content"
@@ -207,61 +224,90 @@ export function BlockEditor({
       className="flex flex-col gap-1"
     >
       {blocks.map((block) => {
-        const look = blockLook(block.type)
+        const number = numbers.get(block.id)
+        const look = blockLook(block.type, number)
+        const marker =
+          block.type === "bulleted_list"
+            ? "•"
+            : block.type === "numbered_list"
+              ? `${number}.`
+              : null
+        // Every block keeps the same element structure (the marker slot is
+        // just empty), so turning a block into a list item doesn't remount
+        // its field and lose the text and caret.
         return (
-          <textarea
-            key={block.id}
-            ref={(el) => {
-              if (el) fields.current.set(block.id, el)
-              else fields.current.delete(block.id)
-            }}
-            aria-label={look.label}
-            defaultValue={block.content}
-            maxLength={BLOCK_TEXT_MAX_LENGTH}
-            rows={1}
-            placeholder={look.placeholder}
-            className={cn(fieldClass, look.className)}
-            onChange={(e) => {
-              const field = e.currentTarget
-              const shortcut =
-                block.type === "text" ? headingShortcut(field.value) : null
-              // Only when the marker was just typed (the caret sits right
-              // after it), so later edits to "# ..." text don't convert it.
-              if (
-                shortcut &&
-                field.selectionStart ===
-                  field.value.length - shortcut.text.length
-              ) {
-                field.value = shortcut.text
-                field.setSelectionRange(0, 0)
-                turnInto(block.id, shortcut.type, shortcut.text)
-                return
-              }
-              scheduleSave(block.id, field.value)
-            }}
-            onBlur={(e) => save(block.id, e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return
-              const field = e.currentTarget
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault()
-                save(block.id, field.value)
-                addBlockAfter(block.id)
-              } else if (
-                e.key === "Backspace" &&
-                block.type !== "text" &&
-                field.selectionStart === 0 &&
-                field.selectionEnd === 0
-              ) {
-                // Like Notion: the first Backspace drops the heading style.
-                e.preventDefault()
-                turnInto(block.id, "text", field.value)
-              } else if (e.key === "Backspace" && field.value === "") {
-                e.preventDefault()
-                removeBlock(block.id)
-              }
-            }}
-          />
+          <div key={block.id} className="flex items-start">
+            {marker && (
+              <span
+                aria-hidden="true"
+                className="min-w-6 shrink-0 py-0.5 pr-1 text-right leading-relaxed text-muted-foreground tabular-nums select-none"
+              >
+                {marker}
+              </span>
+            )}
+            <textarea
+              ref={(el) => {
+                if (el) fields.current.set(block.id, el)
+                else fields.current.delete(block.id)
+              }}
+              aria-label={look.label}
+              defaultValue={block.content}
+              maxLength={BLOCK_TEXT_MAX_LENGTH}
+              rows={1}
+              placeholder={look.placeholder}
+              className={cn(fieldClass, "min-w-0 flex-1", look.className)}
+              onChange={(e) => {
+                const field = e.currentTarget
+                const shortcut =
+                  block.type === "text" ? markdownShortcut(field.value) : null
+                // Only when the marker was just typed (the caret sits right
+                // after it), so later edits to "# ..." text don't convert it.
+                if (
+                  shortcut &&
+                  field.selectionStart ===
+                    field.value.length - shortcut.text.length
+                ) {
+                  field.value = shortcut.text
+                  field.setSelectionRange(0, 0)
+                  turnInto(block.id, shortcut.type, shortcut.text)
+                  return
+                }
+                scheduleSave(block.id, field.value)
+              }}
+              onBlur={(e) => save(block.id, e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return
+                const field = e.currentTarget
+                if (
+                  e.key === "Enter" &&
+                  !e.shiftKey &&
+                  isListType(block.type) &&
+                  field.value === ""
+                ) {
+                  // Enter on an empty list item ends the list.
+                  e.preventDefault()
+                  turnInto(block.id, "text", "")
+                } else if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault()
+                  save(block.id, field.value)
+                  addBlockAfter(block.id, nextBlockType(block.type))
+                } else if (
+                  e.key === "Backspace" &&
+                  block.type !== "text" &&
+                  field.selectionStart === 0 &&
+                  field.selectionEnd === 0
+                ) {
+                  // Like Notion: the first Backspace drops the heading or
+                  // list style.
+                  e.preventDefault()
+                  turnInto(block.id, "text", field.value)
+                } else if (e.key === "Backspace" && field.value === "") {
+                  e.preventDefault()
+                  removeBlock(block.id)
+                }
+              }}
+            />
+          </div>
         )
       })}
       {blocks.length === 0 && (

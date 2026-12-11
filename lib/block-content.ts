@@ -14,6 +14,8 @@ export const BLOCK_TYPES = [
   "heading_1",
   "heading_2",
   "heading_3",
+  "bulleted_list",
+  "numbered_list",
 ] as const
 
 export type BlockType = (typeof BLOCK_TYPES)[number]
@@ -41,6 +43,53 @@ export function headingShortcut(
   if (!match) return null
   const level = match[1].length as 1 | 2 | 3
   return { type: `heading_${level}`, text: value.slice(match[0].length) }
+}
+
+/**
+ * Every markdown shortcut typed at the very start of a block: "#" to "###"
+ * for headings, "-" or "*" for a bulleted list, "1." or "1)" for a numbered
+ * list, each followed by a space. Returns the new type and the text without
+ * the marker, or null.
+ */
+export function markdownShortcut(
+  value: string
+): { type: BlockType; text: string } | null {
+  const heading = headingShortcut(value)
+  if (heading) return heading
+  const bullet = /^[-*] /.exec(value)
+  if (bullet) {
+    return { type: "bulleted_list", text: value.slice(bullet[0].length) }
+  }
+  const numbered = /^\d+[.)] /.exec(value)
+  if (numbered) {
+    return { type: "numbered_list", text: value.slice(numbered[0].length) }
+  }
+  return null
+}
+
+export function isListType(type: string): boolean {
+  return type === "bulleted_list" || type === "numbered_list"
+}
+
+/** The type of the block Enter creates below: lists continue, else text. */
+export function nextBlockType(type: string): BlockType {
+  return type === "bulleted_list" || type === "numbered_list" ? type : "text"
+}
+
+/**
+ * The number shown for each numbered list item, by block id. A run of
+ * consecutive numbered items counts from 1; any other block ends the run.
+ */
+export function listNumbers(
+  blocks: readonly { id: string; type: string }[]
+): Map<string, number> {
+  const numbers = new Map<string, number>()
+  let count = 0
+  for (const block of blocks) {
+    count = block.type === "numbered_list" ? count + 1 : 0
+    if (count > 0) numbers.set(block.id, count)
+  }
+  return numbers
 }
 
 /**

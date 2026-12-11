@@ -29,14 +29,16 @@ export async function listBlocksForPage(
 }
 
 /**
- * Creates an empty text block on a page the user can see, directly after
- * `afterBlockId`, or at the end of the page when it is null. Returns null
- * (and creates nothing) if the page isn't visible or the block isn't on it.
+ * Creates an empty block (text unless `type` says otherwise, e.g. the next
+ * list item) on a page the user can see, directly after `afterBlockId`, or
+ * at the end of the page when it is null. Returns null (and creates nothing)
+ * if the page isn't visible or the block isn't on it.
  */
 export async function createTextBlock(
   userId: string,
   pageId: string,
-  afterBlockId: string | null
+  afterBlockId: string | null,
+  type: BlockType = "text"
 ): Promise<BlockSummary | null> {
   const page = await prisma.page.findFirst({
     where: { id: pageId, ...pageVisibleTo(userId) },
@@ -58,7 +60,7 @@ export async function createTextBlock(
     blocks[index + 1]?.position ?? null
   )
   return prisma.block.create({
-    data: { pageId, type: "text", content: "", position },
+    data: { pageId, type, content: "", position },
     select: blockSummary,
   })
 }

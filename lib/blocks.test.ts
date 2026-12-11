@@ -127,6 +127,20 @@ describe("createTextBlock", () => {
     await expect(createTextBlock("u1", "p1", "other")).resolves.toBeNull()
     expect(blockCreate).not.toHaveBeenCalled()
   })
+
+  it("creates a block of the given type, e.g. the next list item", async () => {
+    pageFindFirst.mockResolvedValue({ id: "p1" })
+    blockFindMany.mockResolvedValue([{ id: "b1", position: 1 }])
+    blockCreate.mockResolvedValue({ id: "b2" })
+
+    await createTextBlock("u1", "p1", "b1", "bulleted_list")
+    expect(blockCreate.mock.calls[0][0].data).toEqual({
+      pageId: "p1",
+      type: "bulleted_list",
+      content: "",
+      position: 2,
+    })
+  })
 })
 
 describe("updateBlockText", () => {
