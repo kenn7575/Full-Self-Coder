@@ -21,7 +21,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 
 - [x] Block model, with plain text blocks (PR #?)
 - [x] Headings (H1 to H3) (PR #?)
-- [ ] Bulleted and numbered lists
+- [x] Bulleted and numbered lists (PR #?)
 - [ ] To-do blocks with a checkbox
 - [ ] Toggle blocks
 - [ ] Code blocks

@@ -2,6 +2,7 @@
 
 import {
   type BlockSummary,
+  type BlockType,
   isBlockType,
   parseBlockText,
 } from "@/lib/block-content"
@@ -17,12 +18,14 @@ import { requireUser } from "@/lib/session"
 // of refreshing the route (a refresh would reset text being typed).
 
 /**
- * Creates an empty text block on a page, after `afterBlockId` or at the end
- * when it is null. Visibility is enforced by `createTextBlock`.
+ * Creates an empty block on a page, after `afterBlockId` or at the end when
+ * it is null. It is a text block unless `type` is given (e.g. the next list
+ * item). Visibility is enforced by `createTextBlock`.
  */
 export async function createTextBlockAction(
   pageId: string,
-  afterBlockId: string | null
+  afterBlockId: string | null,
+  type: BlockType = "text"
 ): Promise<BlockSummary> {
   const user = await requireUser()
   if (typeof pageId !== "string" || !pageId) throw new Error("Page not found")
@@ -32,7 +35,8 @@ export async function createTextBlockAction(
   ) {
     throw new Error("Block not found")
   }
-  const block = await createTextBlock(user.id, pageId, afterBlockId)
+  if (!isBlockType(type)) throw new Error("Invalid block type")
+  const block = await createTextBlock(user.id, pageId, afterBlockId, type)
   if (!block) throw new Error("Page not found")
   return block
 }
