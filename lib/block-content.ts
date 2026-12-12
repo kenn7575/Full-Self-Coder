@@ -6,6 +6,8 @@ export type BlockSummary = {
   id: string
   type: string
   content: string
+  /** Whether a to-do is ticked; false for every other kind. */
+  checked: boolean
 }
 
 /** Every block kind the editor knows. Stored as-is in `Block.type`. */
@@ -16,6 +18,7 @@ export const BLOCK_TYPES = [
   "heading_3",
   "bulleted_list",
   "numbered_list",
+  "to_do",
 ] as const
 
 export type BlockType = (typeof BLOCK_TYPES)[number]
@@ -48,8 +51,8 @@ export function headingShortcut(
 /**
  * Every markdown shortcut typed at the very start of a block: "#" to "###"
  * for headings, "-" or "*" for a bulleted list, "1." or "1)" for a numbered
- * list, each followed by a space. Returns the new type and the text without
- * the marker, or null.
+ * list, "[]" or "[ ]" for a to-do, each followed by a space. Returns the new
+ * type and the text without the marker, or null.
  */
 export function markdownShortcut(
   value: string
@@ -64,16 +67,28 @@ export function markdownShortcut(
   if (numbered) {
     return { type: "numbered_list", text: value.slice(numbered[0].length) }
   }
+  const toDo = /^\[ ?\] /.exec(value)
+  if (toDo) {
+    return { type: "to_do", text: value.slice(toDo[0].length) }
+  }
   return null
 }
 
-export function isListType(type: string): boolean {
-  return type === "bulleted_list" || type === "numbered_list"
+/**
+ * List-like blocks: bulleted, numbered and to-do items. Enter continues them
+ * and Enter on an empty one ends the list.
+ */
+export function isListType(
+  type: string
+): type is "bulleted_list" | "numbered_list" | "to_do" {
+  return (
+    type === "bulleted_list" || type === "numbered_list" || type === "to_do"
+  )
 }
 
 /** The type of the block Enter creates below: lists continue, else text. */
 export function nextBlockType(type: string): BlockType {
-  return type === "bulleted_list" || type === "numbered_list" ? type : "text"
+  return isListType(type) ? type : "text"
 }
 
 /**

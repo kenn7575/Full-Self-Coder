@@ -5,6 +5,7 @@ const createTextBlock = vi.fn()
 const updateBlockText = vi.fn()
 const deleteBlock = vi.fn()
 const turnBlockInto = vi.fn()
+const setBlockChecked = vi.fn()
 
 vi.mock("@/lib/session", () => ({
   requireUser: (...args: unknown[]) => requireUser(...args),
@@ -15,6 +16,7 @@ vi.mock("@/lib/blocks", () => ({
   updateBlockText: (...args: unknown[]) => updateBlockText(...args),
   deleteBlock: (...args: unknown[]) => deleteBlock(...args),
   turnBlockInto: (...args: unknown[]) => turnBlockInto(...args),
+  setBlockChecked: (...args: unknown[]) => setBlockChecked(...args),
 }))
 
 import { BLOCK_TEXT_MAX_LENGTH } from "@/lib/block-content"
@@ -22,6 +24,7 @@ import { BLOCK_TEXT_MAX_LENGTH } from "@/lib/block-content"
 import {
   createTextBlockAction,
   deleteBlockAction,
+  setBlockCheckedAction,
   turnBlockIntoAction,
   updateBlockTextAction,
 } from "./block-actions"
@@ -32,6 +35,7 @@ beforeEach(() => {
   updateBlockText.mockReset()
   deleteBlock.mockReset()
   turnBlockInto.mockReset()
+  setBlockChecked.mockReset()
 })
 
 describe("createTextBlockAction", () => {
@@ -167,6 +171,41 @@ describe("turnBlockIntoAction", () => {
       "NEXT_REDIRECT"
     )
     expect(turnBlockInto).not.toHaveBeenCalled()
+  })
+})
+
+describe("setBlockCheckedAction", () => {
+  it("ticks or unticks the to-do", async () => {
+    setBlockChecked.mockResolvedValue(true)
+
+    await setBlockCheckedAction("b1", true)
+    expect(setBlockChecked).toHaveBeenCalledWith("u1", "b1", true)
+    await setBlockCheckedAction("b1", false)
+    expect(setBlockChecked).toHaveBeenLastCalledWith("u1", "b1", false)
+  })
+
+  it("rejects a non-boolean without touching the database", async () => {
+    await expect(
+      setBlockCheckedAction("b1", "yes" as unknown as boolean)
+    ).rejects.toThrow("Invalid checked state")
+    expect(setBlockChecked).not.toHaveBeenCalled()
+  })
+
+  it("fails when the block isn't a visible to-do", async () => {
+    setBlockChecked.mockResolvedValue(false)
+
+    await expect(setBlockCheckedAction("b1", true)).rejects.toThrow(
+      "Block not found"
+    )
+  })
+
+  it("requires a signed-in user", async () => {
+    requireUser.mockRejectedValue(new Error("NEXT_REDIRECT"))
+
+    await expect(setBlockCheckedAction("b1", true)).rejects.toThrow(
+      "NEXT_REDIRECT"
+    )
+    expect(setBlockChecked).not.toHaveBeenCalled()
   })
 })
 

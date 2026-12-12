@@ -24,6 +24,7 @@ import {
   createTextBlock,
   deleteBlock,
   listBlocksForPage,
+  setBlockChecked,
   turnBlockInto,
   updateBlockText,
 } from "./blocks"
@@ -48,7 +49,7 @@ describe("listBlocksForPage", () => {
     await expect(listBlocksForPage("u1", "p1")).resolves.toBe(blocks)
     expect(blockFindMany).toHaveBeenCalledWith({
       where: { pageId: "p1", page: memberOf },
-      select: { id: true, type: true, content: true },
+      select: { id: true, type: true, content: true, checked: true },
       orderBy: blockOrder,
     })
   })
@@ -80,7 +81,7 @@ describe("createTextBlock", () => {
     })
     expect(blockCreate).toHaveBeenCalledWith({
       data: { pageId: "p1", type: "text", content: "", position: 1 },
-      select: { id: true, type: true, content: true },
+      select: { id: true, type: true, content: true, checked: true },
     })
   })
 
@@ -165,12 +166,23 @@ describe("turnBlockInto", () => {
   it("sets a visible block's type and text together", async () => {
     blockUpdateMany.mockResolvedValue({ count: 1 })
 
-    await expect(
-      turnBlockInto("u1", "b1", "heading_2", "Title")
-    ).resolves.toBe(true)
+    await expect(turnBlockInto("u1", "b1", "heading_2", "Title")).resolves.toBe(
+      true
+    )
     expect(blockUpdateMany).toHaveBeenCalledWith({
       where: { id: "b1", ...blockVisible },
-      data: { type: "heading_2", content: "Title" },
+      data: { type: "heading_2", content: "Title", checked: false },
+    })
+  })
+
+  it("clears the checkmark, so a block turned into a to-do starts open", async () => {
+    blockUpdateMany.mockResolvedValue({ count: 1 })
+
+    await turnBlockInto("u1", "b1", "to_do", "Buy milk")
+    expect(blockUpdateMany.mock.calls[0][0].data).toEqual({
+      type: "to_do",
+      content: "Buy milk",
+      checked: false,
     })
   })
 
@@ -178,6 +190,24 @@ describe("turnBlockInto", () => {
     blockUpdateMany.mockResolvedValue({ count: 0 })
 
     await expect(turnBlockInto("u1", "b1", "text", "")).resolves.toBe(false)
+  })
+})
+
+describe("setBlockChecked", () => {
+  it("ticks or unticks a visible to-do block", async () => {
+    blockUpdateMany.mockResolvedValue({ count: 1 })
+
+    await expect(setBlockChecked("u1", "b1", true)).resolves.toBe(true)
+    expect(blockUpdateMany).toHaveBeenCalledWith({
+      where: { id: "b1", type: "to_do", ...blockVisible },
+      data: { checked: true },
+    })
+  })
+
+  it("returns false when the block isn't a visible to-do", async () => {
+    blockUpdateMany.mockResolvedValue({ count: 0 })
+
+    await expect(setBlockChecked("u1", "b1", false)).resolves.toBe(false)
   })
 })
 
