@@ -144,10 +144,13 @@ model Block {
   pageId    String
   page      Page     @relation(fields: [pageId], references: [id], onDelete: Cascade)
   // The block kind: one of BLOCK_TYPES in lib/block-content.ts ("text",
-  // "heading_1".."heading_3"). New kinds add values without a schema change.
+  // "heading_1".."heading_3", the lists, "to_do"). New kinds add values
+  // without a schema change.
   type      String   @default("text")
   // Plain text for now.
   content   String   @default("")
+  // Whether a "to_do" block is ticked. Ignored for other kinds.
+  checked   Boolean  @default(false)
   position  Float
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

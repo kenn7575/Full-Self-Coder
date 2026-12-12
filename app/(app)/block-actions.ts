@@ -9,6 +9,7 @@ import {
 import {
   createTextBlock,
   deleteBlock,
+  setBlockChecked,
   turnBlockInto,
   updateBlockText,
 } from "@/lib/blocks"
@@ -75,6 +76,17 @@ export async function turnBlockIntoAction(
   const updated = await turnBlockInto(user.id, blockId, type, parsed.text)
   if (!updated) throw new Error("Block not found")
   return {}
+}
+
+/** Ticks or unticks a to-do block. */
+export async function setBlockCheckedAction(blockId: string, checked: boolean) {
+  const user = await requireUser()
+  if (typeof blockId !== "string" || !blockId) {
+    throw new Error("Block not found")
+  }
+  if (typeof checked !== "boolean") throw new Error("Invalid checked state")
+  const updated = await setBlockChecked(user.id, blockId, checked)
+  if (!updated) throw new Error("Block not found")
 }
 
 /** Deletes a block. */

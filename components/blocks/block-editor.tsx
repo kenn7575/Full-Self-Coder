@@ -12,10 +12,12 @@ import {
 import {
   createTextBlockAction,
   deleteBlockAction,
+  setBlockCheckedAction,
   turnBlockIntoAction,
   updateBlockTextAction,
 } from "@/app/(app)/block-actions"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   BLOCK_TEXT_MAX_LENGTH,
   type BlockSummary,
@@ -42,6 +44,9 @@ const fieldClass =
 
 /** Accessible label, placeholder and type styles for a block kind. */
 function blockLook(type: string, listNumber?: number) {
+  if (type === "to_do") {
+    return { label: "To-do", placeholder: "To-do", className: "" }
+  }
   if (type === "bulleted_list") {
     return { label: "Bulleted list item", placeholder: "List", className: "" }
   }
@@ -74,7 +79,7 @@ function blockLook(type: string, listNumber?: number) {
     default:
       return {
         label: "Text block",
-        placeholder: "Type something… (# heading, - list, 1. numbered)",
+        placeholder: "Type something… (# heading, - list, [] to-do)",
         className: "",
       }
   }
@@ -85,9 +90,11 @@ function blockLook(type: string, listNumber?: number) {
  * pauses and when focus leaves a block. Enter adds an empty text block below
  * (Shift+Enter is a line break) and Backspace in an empty block deletes it.
  * Typing "# ", "## " or "### " at the start of a text block turns it into a
- * heading, "- " or "* " into a bulleted list item and "1. " into a numbered
- * one; Backspace at the start of any of these turns it back into text.
- * Enter in a list item continues the list; Enter in an empty one ends it.
+ * heading, "- " or "* " into a bulleted list item, "1. " into a numbered
+ * one and "[] " into a to-do; Backspace at the start of any of these turns it
+ * back into text. Enter in a list item or to-do continues the list; Enter in
+ * an empty one ends it. A to-do's checkbox ticks on click, Space when it has
+ * focus, or Ctrl/Cmd+Enter while typing in it.
  */
 export function BlockEditor({
   pageId,
@@ -169,13 +176,22 @@ export function BlockEditor({
   function turnInto(id: string, type: BlockType, text: string) {
     cancelPendingSave(id)
     saved.current.set(id, text)
+    // The server clears the checkmark too, so a new to-do starts unticked.
     setBlocks((current) =>
-      current.map((b) => (b.id === id ? { ...b, type } : b))
+      current.map((b) => (b.id === id ? { ...b, type, checked: false } : b))
     )
     run(async () => {
       const result = await turnBlockIntoAction(id, type, text)
       if (result.error) setError(result.error)
     })
+  }
+
+  /** Ticks or unticks a to-do, showing it at once and saving it behind. */
+  function setChecked(id: string, checked: boolean) {
+    setBlocks((current) =>
+      current.map((b) => (b.id === id ? { ...b, checked } : b))
+    )
+    run(() => setBlockCheckedAction(id, checked))
   }
 
   function addBlockAfter(afterId: string | null, type: BlockType = "text") {
@@ -232,18 +248,29 @@ export function BlockEditor({
             : block.type === "numbered_list"
               ? `${number}.`
               : null
+        const isDone = block.type === "to_do" && block.checked
         // Every block keeps the same element structure (the marker slot is
-        // just empty), so turning a block into a list item doesn't remount
-        // its field and lose the text and caret.
+        // just empty), so turning a block into a list item or to-do doesn't
+        // remount its field and lose the text and caret.
         return (
           <div key={block.id} className="flex items-start">
-            {marker && (
-              <span
-                aria-hidden="true"
-                className="min-w-6 shrink-0 py-0.5 pr-1 text-right leading-relaxed text-muted-foreground tabular-nums select-none"
-              >
-                {marker}
+            {block.type === "to_do" ? (
+              <span className="flex h-7 min-w-6 shrink-0 items-center justify-end pr-1.5">
+                <Checkbox
+                  aria-label="Done"
+                  checked={block.checked}
+                  onCheckedChange={(checked) => setChecked(block.id, checked)}
+                />
               </span>
+            ) : (
+              marker && (
+                <span
+                  aria-hidden="true"
+                  className="min-w-6 shrink-0 py-0.5 pr-1 text-right leading-relaxed text-muted-foreground tabular-nums select-none"
+                >
+                  {marker}
+                </span>
+              )
             )}
             <textarea
               ref={(el) => {
@@ -255,7 +282,12 @@ export function BlockEditor({
               maxLength={BLOCK_TEXT_MAX_LENGTH}
               rows={1}
               placeholder={look.placeholder}
-              className={cn(fieldClass, "min-w-0 flex-1", look.className)}
+              className={cn(
+                fieldClass,
+                "min-w-0 flex-1",
+                look.className,
+                isDone && "text-muted-foreground line-through"
+              )}
               onChange={(e) => {
                 const field = e.currentTarget
                 const shortcut =
@@ -279,6 +311,14 @@ export function BlockEditor({
                 if (e.nativeEvent.isComposing) return
                 const field = e.currentTarget
                 if (
+                  e.key === "Enter" &&
+                  (e.ctrlKey || e.metaKey) &&
+                  block.type === "to_do"
+                ) {
+                  // Ctrl/Cmd+Enter ticks or unticks the to-do being typed in.
+                  e.preventDefault()
+                  setChecked(block.id, !block.checked)
+                } else if (
                   e.key === "Enter" &&
                   !e.shiftKey &&
                   isListType(block.type) &&

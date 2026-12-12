@@ -40,7 +40,7 @@ describe("parseBlockText", () => {
 })
 
 describe("isBlockType", () => {
-  it("accepts text, the three heading levels and both lists", () => {
+  it("accepts text, the three heading levels, both lists and to-dos", () => {
     for (const type of [
       "text",
       "heading_1",
@@ -48,6 +48,7 @@ describe("isBlockType", () => {
       "heading_3",
       "bulleted_list",
       "numbered_list",
+      "to_do",
     ]) {
       expect(isBlockType(type)).toBe(true)
     }
@@ -119,17 +120,36 @@ describe("markdownShortcut", () => {
     })
   })
 
+  it("turns a leading [] or [ ] plus a space into a to-do", () => {
+    expect(markdownShortcut("[] Buy milk")).toEqual({
+      type: "to_do",
+      text: "Buy milk",
+    })
+    expect(markdownShortcut("[ ] ")).toEqual({ type: "to_do", text: "" })
+  })
+
   it("ignores text without a shortcut", () => {
-    for (const value of ["-Milk", "1.First", "a. x", " - x", "Hello - x", ""]) {
+    for (const value of [
+      "-Milk",
+      "1.First",
+      "a. x",
+      " - x",
+      "Hello - x",
+      "[]x",
+      "[x] done",
+      "[  ] x",
+      "",
+    ]) {
       expect(markdownShortcut(value)).toBeNull()
     }
   })
 })
 
 describe("isListType", () => {
-  it("is true only for list blocks", () => {
+  it("is true only for list blocks, to-dos included", () => {
     expect(isListType("bulleted_list")).toBe(true)
     expect(isListType("numbered_list")).toBe(true)
+    expect(isListType("to_do")).toBe(true)
     expect(isListType("text")).toBe(false)
     expect(isListType("heading_1")).toBe(false)
   })
@@ -139,6 +159,7 @@ describe("nextBlockType", () => {
   it("continues a list, and starts text after anything else", () => {
     expect(nextBlockType("bulleted_list")).toBe("bulleted_list")
     expect(nextBlockType("numbered_list")).toBe("numbered_list")
+    expect(nextBlockType("to_do")).toBe("to_do")
     expect(nextBlockType("heading_1")).toBe("text")
     expect(nextBlockType("text")).toBe("text")
   })
