@@ -6,10 +6,13 @@ import {
   headingShortcut,
   isBlockType,
   isListType,
+  insertionIndexAfter,
   listNumbers,
   markdownShortcut,
   nextBlockType,
   parseBlockText,
+  treeOrder,
+  visibleBlocks,
 } from "./block-content"
 
 describe("parseBlockText", () => {
@@ -49,6 +52,7 @@ describe("isBlockType", () => {
       "bulleted_list",
       "numbered_list",
       "to_do",
+      "toggle",
     ]) {
       expect(isBlockType(type)).toBe(true)
     }
@@ -128,8 +132,18 @@ describe("markdownShortcut", () => {
     expect(markdownShortcut("[ ] ")).toEqual({ type: "to_do", text: "" })
   })
 
+  it("turns a leading > plus a space into a toggle", () => {
+    expect(markdownShortcut("> Details")).toEqual({
+      type: "toggle",
+      text: "Details",
+    })
+    expect(markdownShortcut("> ")).toEqual({ type: "toggle", text: "" })
+  })
+
   it("ignores text without a shortcut", () => {
     for (const value of [
+      ">x",
+      ">> x",
       "-Milk",
       "1.First",
       "a. x",
@@ -152,6 +166,7 @@ describe("isListType", () => {
     expect(isListType("to_do")).toBe(true)
     expect(isListType("text")).toBe(false)
     expect(isListType("heading_1")).toBe(false)
+    expect(isListType("toggle")).toBe(false)
   })
 })
 
@@ -162,6 +177,7 @@ describe("nextBlockType", () => {
     expect(nextBlockType("to_do")).toBe("to_do")
     expect(nextBlockType("heading_1")).toBe("text")
     expect(nextBlockType("text")).toBe("text")
+    expect(nextBlockType("toggle")).toBe("text")
   })
 })
 
@@ -187,7 +203,96 @@ describe("listNumbers", () => {
     })
   })
 
+  it("counts siblings, so a toggle's children don't break the run around it", () => {
+    const numbers = listNumbers([
+      { id: "a", type: "numbered_list", parentId: null },
+      { id: "t", type: "numbered_list", parentId: null },
+      { id: "c1", type: "numbered_list", parentId: "t" },
+      { id: "c2", type: "numbered_list", parentId: "t" },
+      { id: "b", type: "numbered_list", parentId: null },
+    ])
+    expect(Object.fromEntries(numbers)).toEqual({
+      a: 1,
+      t: 2,
+      c1: 1,
+      c2: 2,
+      b: 3,
+    })
+  })
+
   it("is empty when there are no numbered items", () => {
     expect(listNumbers([{ id: "a", type: "text" }]).size).toBe(0)
+  })
+})
+
+describe("treeOrder", () => {
+  it("puts each block's children right after it, keeping sibling order", () => {
+    const ordered = treeOrder([
+      { id: "a", parentId: null },
+      { id: "t", parentId: null },
+      { id: "b", parentId: null },
+      { id: "t2", parentId: "t" },
+      { id: "t1", parentId: "t" },
+      { id: "t2a", parentId: "t2" },
+    ])
+    expect(ordered.map((b) => b.id)).toEqual(["a", "t", "t2", "t2a", "t1", "b"])
+  })
+
+  it("keeps blocks whose parent is missing at the top level", () => {
+    const ordered = treeOrder([
+      { id: "x", parentId: "gone" },
+      { id: "a", parentId: null },
+    ])
+    expect(ordered.map((b) => b.id)).toEqual(["x", "a"])
+  })
+})
+
+describe("insertionIndexAfter", () => {
+  const blocks = [
+    { id: "a", parentId: null },
+    { id: "t", parentId: null },
+    { id: "t1", parentId: "t" },
+    { id: "t1a", parentId: "t1" },
+    { id: "t2", parentId: "t" },
+    { id: "b", parentId: null },
+  ]
+
+  it("skips past the block's descendants", () => {
+    expect(insertionIndexAfter(blocks, "t")).toBe(5)
+    expect(insertionIndexAfter(blocks, "t1")).toBe(4)
+  })
+
+  it("is the next index for a block without children", () => {
+    expect(insertionIndexAfter(blocks, "a")).toBe(1)
+    expect(insertionIndexAfter(blocks, "b")).toBe(6)
+  })
+
+  it("is the end when the block is unknown", () => {
+    expect(insertionIndexAfter(blocks, "zz")).toBe(6)
+  })
+})
+
+describe("visibleBlocks", () => {
+  const blocks = [
+    { id: "t", type: "toggle", parentId: null },
+    { id: "t1", type: "toggle", parentId: "t" },
+    { id: "t1a", type: "text", parentId: "t1" },
+    { id: "h", type: "text", parentId: null },
+    { id: "h1", type: "text", parentId: "h" },
+  ]
+
+  it("hides the descendants of a closed toggle", () => {
+    const ids = visibleBlocks(blocks, () => false).map((b) => b.id)
+    expect(ids).toEqual(["t", "h", "h1"])
+  })
+
+  it("shows children of open toggles, all the way down", () => {
+    const ids = visibleBlocks(blocks, () => true).map((b) => b.id)
+    expect(ids).toEqual(["t", "t1", "t1a", "h", "h1"])
+  })
+
+  it("hides grandchildren under a closed inner toggle", () => {
+    const ids = visibleBlocks(blocks, (id) => id === "t").map((b) => b.id)
+    expect(ids).toEqual(["t", "t1", "h", "h1"])
   })
 })

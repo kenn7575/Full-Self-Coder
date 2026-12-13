@@ -44,14 +44,26 @@ describe("createTextBlockAction", () => {
     createTextBlock.mockResolvedValue(block)
 
     await expect(createTextBlockAction("p1", "b1")).resolves.toBe(block)
-    expect(createTextBlock).toHaveBeenCalledWith("u1", "p1", "b1", "text")
+    expect(createTextBlock).toHaveBeenCalledWith(
+      "u1",
+      "p1",
+      "b1",
+      "text",
+      null
+    )
   })
 
   it("appends when no block is given", async () => {
     createTextBlock.mockResolvedValue({ id: "b1" })
 
     await createTextBlockAction("p1", null)
-    expect(createTextBlock).toHaveBeenCalledWith("u1", "p1", null, "text")
+    expect(createTextBlock).toHaveBeenCalledWith(
+      "u1",
+      "p1",
+      null,
+      "text",
+      null
+    )
   })
 
   it("creates a block of the given type", async () => {
@@ -62,8 +74,26 @@ describe("createTextBlockAction", () => {
       "u1",
       "p1",
       "b1",
-      "numbered_list"
+      "numbered_list",
+      null
     )
+  })
+
+  it("creates a block nested inside the given block", async () => {
+    createTextBlock.mockResolvedValue({ id: "c1" })
+
+    await createTextBlockAction("p1", null, "text", "t1")
+    expect(createTextBlock).toHaveBeenCalledWith("u1", "p1", null, "text", "t1")
+  })
+
+  it("rejects a bad block to nest inside without touching the database", async () => {
+    await expect(
+      createTextBlockAction("p1", null, "text", "")
+    ).rejects.toThrow("Block not found")
+    await expect(
+      createTextBlockAction("p1", null, "text", 5 as unknown as string)
+    ).rejects.toThrow("Block not found")
+    expect(createTextBlock).not.toHaveBeenCalled()
   })
 
   it("rejects an unknown block type", async () => {

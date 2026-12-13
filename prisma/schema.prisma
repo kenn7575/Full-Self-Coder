@@ -151,10 +151,17 @@ model Block {
   content   String   @default("")
   // Whether a "to_do" block is ticked. Ignored for other kinds.
   checked   Boolean  @default(false)
+  // The block this one is nested inside (a toggle's children); null for a
+  // top-level block. `position` orders siblings under the same parent.
+  // Deleting a block deletes everything nested inside it.
+  parentId  String?
+  parent    Block?   @relation("BlockChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children  Block[]  @relation("BlockChildren")
   position  Float
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([pageId, position])
+  @@index([parentId])
   @@map("block")
 }

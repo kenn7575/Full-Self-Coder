@@ -6,7 +6,16 @@ describe("blockLook", () => {
   it("describes a text block with the shortcut hint", () => {
     expect(blockLook("text")).toEqual({
       label: "Text block",
-      placeholder: "Type something… (# heading, - list, [] to-do)",
+      placeholder: "Type something… (# heading, - list, [] to-do, > toggle)",
+      className: "",
+      marker: null,
+    })
+  })
+
+  it("describes a toggle", () => {
+    expect(blockLook("toggle")).toEqual({
+      label: "Toggle",
+      placeholder: "Toggle",
       className: "",
       marker: null,
     })
