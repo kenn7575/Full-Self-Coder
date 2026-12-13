@@ -10,7 +10,7 @@ export type PageSummary = {
 }
 
 /** Restricts a page query to workspaces the user is a member of. */
-function visibleTo(userId: string) {
+export function pageVisibleTo(userId: string) {
   return { workspace: { members: { some: { userId } } } }
 }
 
@@ -35,7 +35,7 @@ export async function createPage(userId: string, workspaceId: string) {
  */
 export async function createSubPage(userId: string, parentId: string) {
   const parent = await prisma.page.findFirst({
-    where: { id: parentId, ...visibleTo(userId) },
+    where: { id: parentId, ...pageVisibleTo(userId) },
     select: { id: true, workspaceId: true },
   })
   if (!parent) return null
@@ -52,7 +52,7 @@ export async function createSubPage(userId: string, parentId: string) {
 /** The page, if it exists in one of the user's workspaces; otherwise null. */
 export async function getPageForUser(userId: string, pageId: string) {
   return prisma.page.findFirst({
-    where: { id: pageId, ...visibleTo(userId) },
+    where: { id: pageId, ...pageVisibleTo(userId) },
     select: { id: true, workspaceId: true, title: true },
   })
 }
@@ -63,7 +63,7 @@ export async function listPagesForWorkspace(
   workspaceId: string
 ): Promise<PageSummary[]> {
   return prisma.page.findMany({
-    where: { workspaceId, ...visibleTo(userId) },
+    where: { workspaceId, ...pageVisibleTo(userId) },
     select: { id: true, title: true, parentId: true },
     orderBy: { createdAt: "asc" },
   })
@@ -76,7 +76,7 @@ export async function renamePage(
   title: string
 ): Promise<boolean> {
   const { count } = await prisma.page.updateMany({
-    where: { id: pageId, ...visibleTo(userId) },
+    where: { id: pageId, ...pageVisibleTo(userId) },
     data: { title },
   })
   return count > 0
@@ -95,7 +95,7 @@ export async function movePage(
   parentId: string | null
 ): Promise<MovePageResult> {
   const page = await prisma.page.findFirst({
-    where: { id: pageId, ...visibleTo(userId) },
+    where: { id: pageId, ...pageVisibleTo(userId) },
     select: { id: true, workspaceId: true },
   })
   if (!page) return "not-found"
@@ -112,7 +112,7 @@ export async function movePage(
     }
   }
   const { count } = await prisma.page.updateMany({
-    where: { id: pageId, ...visibleTo(userId) },
+    where: { id: pageId, ...pageVisibleTo(userId) },
     data: { parentId },
   })
   return count > 0 ? "moved" : "not-found"
@@ -124,7 +124,7 @@ export async function deletePage(
   pageId: string
 ): Promise<boolean> {
   const { count } = await prisma.page.deleteMany({
-    where: { id: pageId, ...visibleTo(userId) },
+    where: { id: pageId, ...pageVisibleTo(userId) },
   })
   return count > 0
 }

@@ -11,18 +11,18 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 ## Pages and nested page tree
 
 - [x] Page model, with create, rename and delete page (PR #9)
-- [x] Sidebar page tree listing a workspace's pages (PR #?)
-- [x] Nested pages: create a sub-page under a page (PR #?)
-- [x] Expand and collapse tree nodes, remembering state (PR #?)
-- [x] Breadcrumbs showing the page's ancestors (PR #?)
-- [x] Move a page to a new parent from a menu (PR #?)
+- [x] Sidebar page tree listing a workspace's pages (PR #17)
+- [x] Nested pages: create a sub-page under a page (PR #18)
+- [x] Expand and collapse tree nodes, remembering state (PR #20)
+- [x] Breadcrumbs showing the page's ancestors (PR #21)
+- [x] Move a page to a new parent from a menu (PR #22)
 
 ## Block editor
 
-- [x] Block model, with plain text blocks (PR #?)
-- [x] Headings (H1 to H3) (PR #?)
-- [x] Bulleted and numbered lists (PR #?)
-- [x] To-do blocks with a checkbox (PR #?)
+- [x] Block model, with plain text blocks (PR #23)
+- [x] Headings (H1 to H3) (PR #24)
+- [x] Bulleted and numbered lists (PR #25)
+- [x] To-do blocks with a checkbox (PR #26)
 - [ ] Toggle blocks
 - [ ] Code blocks
 - [ ] Quote blocks

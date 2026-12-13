@@ -2,12 +2,8 @@ import "server-only"
 
 import type { BlockSummary, BlockType } from "@/lib/block-content"
 import { positionBetween } from "@/lib/block-position"
+import { pageVisibleTo } from "@/lib/pages"
 import { prisma } from "@/lib/prisma"
-
-/** Restricts a page query to workspaces the user is a member of. */
-function pageVisibleTo(userId: string) {
-  return { workspace: { members: { some: { userId } } } }
-}
 
 const blockSummary = {
   id: true,

@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest"
+
+import { blockLook } from "./block-look"
+
+describe("blockLook", () => {
+  it("describes a text block with the shortcut hint", () => {
+    expect(blockLook("text")).toEqual({
+      label: "Text block",
+      placeholder: "Type something… (# heading, - list, [] to-do)",
+      className: "",
+      marker: null,
+    })
+  })
+
+  it("falls back to a text block for unknown types", () => {
+    expect(blockLook("mystery").label).toBe("Text block")
+  })
+
+  it("sizes each heading level", () => {
+    expect(blockLook("heading_1")).toEqual({
+      label: "Heading 1",
+      placeholder: "Heading 1",
+      className: "mt-6 text-3xl leading-tight font-bold",
+      marker: null,
+    })
+    expect(blockLook("heading_2")).toEqual({
+      label: "Heading 2",
+      placeholder: "Heading 2",
+      className: "mt-4 text-2xl leading-tight font-semibold",
+      marker: null,
+    })
+    expect(blockLook("heading_3")).toEqual({
+      label: "Heading 3",
+      placeholder: "Heading 3",
+      className: "mt-2 text-xl leading-snug font-semibold",
+      marker: null,
+    })
+  })
+
+  it("gives a bulleted item a bullet marker", () => {
+    expect(blockLook("bulleted_list")).toEqual({
+      label: "Bulleted list item",
+      placeholder: "List",
+      className: "",
+      marker: "•",
+    })
+  })
+
+  it("numbers a numbered item in its label and marker", () => {
+    expect(blockLook("numbered_list", 3)).toEqual({
+      label: "Numbered list item 3",
+      placeholder: "List",
+      className: "",
+      marker: "3.",
+    })
+  })
+
+  it("labels a to-do without a text marker (it shows a checkbox)", () => {
+    expect(blockLook("to_do")).toEqual({
+      label: "To-do",
+      placeholder: "To-do",
+      className: "",
+      marker: null,
+    })
+  })
+})

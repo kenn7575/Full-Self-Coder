@@ -16,13 +16,13 @@ import {
   turnBlockIntoAction,
   updateBlockTextAction,
 } from "@/app/(app)/block-actions"
+import { blockLook } from "@/components/blocks/block-look"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   BLOCK_TEXT_MAX_LENGTH,
   type BlockSummary,
   type BlockType,
-  headingLevel,
   isListType,
   listNumbers,
   markdownShortcut,
@@ -41,49 +41,6 @@ const SAVE_DELAY_MS = 500
 
 const fieldClass =
   "field-sizing-content -mx-1 min-h-7 resize-none rounded-md bg-transparent px-1 py-0.5 leading-relaxed outline-none placeholder:text-muted-foreground/60 placeholder:opacity-0 focus:placeholder:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/30"
-
-/** Accessible label, placeholder and type styles for a block kind. */
-function blockLook(type: string, listNumber?: number) {
-  if (type === "to_do") {
-    return { label: "To-do", placeholder: "To-do", className: "" }
-  }
-  if (type === "bulleted_list") {
-    return { label: "Bulleted list item", placeholder: "List", className: "" }
-  }
-  if (type === "numbered_list") {
-    return {
-      label: `Numbered list item ${listNumber ?? 1}`,
-      placeholder: "List",
-      className: "",
-    }
-  }
-  switch (headingLevel(type)) {
-    case 1:
-      return {
-        label: "Heading 1",
-        placeholder: "Heading 1",
-        className: "mt-6 text-3xl leading-tight font-bold",
-      }
-    case 2:
-      return {
-        label: "Heading 2",
-        placeholder: "Heading 2",
-        className: "mt-4 text-2xl leading-tight font-semibold",
-      }
-    case 3:
-      return {
-        label: "Heading 3",
-        placeholder: "Heading 3",
-        className: "mt-2 text-xl leading-snug font-semibold",
-      }
-    default:
-      return {
-        label: "Text block",
-        placeholder: "Type something… (# heading, - list, [] to-do)",
-        className: "",
-      }
-  }
-}
 
 /**
  * The page's blocks as plain text fields. Text saves shortly after typing
@@ -240,14 +197,7 @@ export function BlockEditor({
       className="flex flex-col gap-1"
     >
       {blocks.map((block) => {
-        const number = numbers.get(block.id)
-        const look = blockLook(block.type, number)
-        const marker =
-          block.type === "bulleted_list"
-            ? "•"
-            : block.type === "numbered_list"
-              ? `${number}.`
-              : null
+        const look = blockLook(block.type, numbers.get(block.id))
         const isDone = block.type === "to_do" && block.checked
         // Every block keeps the same element structure (the marker slot is
         // just empty), so turning a block into a list item or to-do doesn't
@@ -263,12 +213,12 @@ export function BlockEditor({
                 />
               </span>
             ) : (
-              marker && (
+              look.marker && (
                 <span
                   aria-hidden="true"
                   className="min-w-6 shrink-0 py-0.5 pr-1 text-right leading-relaxed text-muted-foreground tabular-nums select-none"
                 >
-                  {marker}
+                  {look.marker}
                 </span>
               )
             )}
