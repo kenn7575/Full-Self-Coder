@@ -1,6 +1,10 @@
 import "server-only"
 
-import type { BlockSummary, BlockType } from "@/lib/block-content"
+import {
+  type BlockSummary,
+  type BlockType,
+  treeOrder,
+} from "@/lib/block-content"
 import { positionBetween } from "@/lib/block-position"
 import { pageVisibleTo } from "@/lib/pages"
 import { prisma } from "@/lib/prisma"
@@ -10,33 +14,41 @@ const blockSummary = {
   type: true,
   content: true,
   checked: true,
+  parentId: true,
 } as const
 // createdAt breaks ties if two blocks ever land on the same position.
 const blockOrder = [{ position: "asc" as const }, { createdAt: "asc" as const }]
 
-/** A visible page's blocks in display order; empty if it isn't visible. */
+/**
+ * A visible page's blocks in reading order (each block followed by the
+ * blocks nested inside it); empty if the page isn't visible.
+ */
 export async function listBlocksForPage(
   userId: string,
   pageId: string
 ): Promise<BlockSummary[]> {
-  return prisma.block.findMany({
+  const blocks = await prisma.block.findMany({
     where: { pageId, page: pageVisibleTo(userId) },
     select: blockSummary,
     orderBy: blockOrder,
   })
+  return treeOrder(blocks)
 }
 
 /**
  * Creates an empty block (text unless `type` says otherwise, e.g. the next
- * list item) on a page the user can see, directly after `afterBlockId`, or
- * at the end of the page when it is null. Returns null (and creates nothing)
- * if the page isn't visible or the block isn't on it.
+ * list item) on a page the user can see. With `insideBlockId` it becomes the
+ * first block nested inside that block (a toggle's first child). Otherwise
+ * it goes directly after `afterBlockId`, at the same nesting level, or at
+ * the end of the page when that is null. Returns null (and creates nothing)
+ * if the page isn't visible or a given block isn't on it.
  */
 export async function createTextBlock(
   userId: string,
   pageId: string,
   afterBlockId: string | null,
-  type: BlockType = "text"
+  type: BlockType = "text",
+  insideBlockId: string | null = null
 ): Promise<BlockSummary | null> {
   const page = await prisma.page.findFirst({
     where: { id: pageId, ...pageVisibleTo(userId) },
@@ -45,20 +57,40 @@ export async function createTextBlock(
   if (!page) return null
   const blocks = await prisma.block.findMany({
     where: { pageId },
-    select: { id: true, position: true },
+    select: { id: true, position: true, parentId: true },
     orderBy: blockOrder,
   })
-  let index = blocks.length - 1
-  if (afterBlockId !== null) {
-    index = blocks.findIndex((b) => b.id === afterBlockId)
-    if (index === -1) return null
+  const childrenOf = (parentId: string | null) =>
+    blocks.filter((b) => (b.parentId ?? null) === parentId)
+
+  let parentId: string | null = null
+  let before: number | null
+  let after: number | null
+  if (insideBlockId !== null) {
+    if (!blocks.some((b) => b.id === insideBlockId)) return null
+    parentId = insideBlockId
+    before = null
+    after = childrenOf(parentId)[0]?.position ?? null
+  } else if (afterBlockId !== null) {
+    const anchor = blocks.find((b) => b.id === afterBlockId)
+    if (!anchor) return null
+    parentId = anchor.parentId ?? null
+    const siblings = childrenOf(parentId)
+    const index = siblings.indexOf(anchor)
+    before = anchor.position
+    after = siblings[index + 1]?.position ?? null
+  } else {
+    before = childrenOf(null).at(-1)?.position ?? null
+    after = null
   }
-  const position = positionBetween(
-    blocks[index]?.position ?? null,
-    blocks[index + 1]?.position ?? null
-  )
   return prisma.block.create({
-    data: { pageId, type, content: "", position },
+    data: {
+      pageId,
+      parentId,
+      type,
+      content: "",
+      position: positionBetween(before, after),
+    },
     select: blockSummary,
   })
 }

@@ -43,15 +43,34 @@ beforeEach(() => {
 
 describe("listBlocksForPage", () => {
   it("lists a visible page's blocks in position order", async () => {
-    const blocks = [{ id: "b1", type: "text", content: "Hi" }]
+    const blocks = [{ id: "b1", type: "text", content: "Hi", parentId: null }]
     blockFindMany.mockResolvedValue(blocks)
 
-    await expect(listBlocksForPage("u1", "p1")).resolves.toBe(blocks)
+    await expect(listBlocksForPage("u1", "p1")).resolves.toEqual(blocks)
     expect(blockFindMany).toHaveBeenCalledWith({
       where: { pageId: "p1", page: memberOf },
-      select: { id: true, type: true, content: true, checked: true },
+      select: {
+        id: true,
+        type: true,
+        content: true,
+        checked: true,
+        parentId: true,
+      },
       orderBy: blockOrder,
     })
+  })
+})
+
+describe("listBlocksForPage nesting", () => {
+  it("lists each block's children right after it", async () => {
+    blockFindMany.mockResolvedValue([
+      { id: "t", parentId: null },
+      { id: "b", parentId: null },
+      { id: "c", parentId: "t" },
+    ])
+
+    const blocks = await listBlocksForPage("u1", "p1")
+    expect(blocks.map((b) => b.id)).toEqual(["t", "c", "b"])
   })
 })
 
@@ -76,12 +95,24 @@ describe("createTextBlock", () => {
     await expect(createTextBlock("u1", "p1", null)).resolves.toBe(block)
     expect(blockFindMany).toHaveBeenCalledWith({
       where: { pageId: "p1" },
-      select: { id: true, position: true },
+      select: { id: true, position: true, parentId: true },
       orderBy: blockOrder,
     })
     expect(blockCreate).toHaveBeenCalledWith({
-      data: { pageId: "p1", type: "text", content: "", position: 1 },
-      select: { id: true, type: true, content: true, checked: true },
+      data: {
+        pageId: "p1",
+        parentId: null,
+        type: "text",
+        content: "",
+        position: 1,
+      },
+      select: {
+        id: true,
+        type: true,
+        content: true,
+        checked: true,
+        parentId: true,
+      },
     })
   })
 
@@ -137,10 +168,81 @@ describe("createTextBlock", () => {
     await createTextBlock("u1", "p1", "b1", "bulleted_list")
     expect(blockCreate.mock.calls[0][0].data).toEqual({
       pageId: "p1",
+      parentId: null,
       type: "bulleted_list",
       content: "",
       position: 2,
     })
+  })
+
+  it("places a block after a nested one among that block's siblings", async () => {
+    pageFindFirst.mockResolvedValue({ id: "p1" })
+    blockFindMany.mockResolvedValue([
+      { id: "t", position: 1, parentId: null },
+      { id: "c1", position: 1, parentId: "t" },
+      { id: "c2", position: 5, parentId: "t" },
+      { id: "b", position: 2, parentId: null },
+    ])
+    blockCreate.mockResolvedValue({ id: "new" })
+
+    await createTextBlock("u1", "p1", "c1")
+    expect(blockCreate.mock.calls[0][0].data).toMatchObject({
+      parentId: "t",
+      position: 3,
+    })
+  })
+
+  it("appends at the top level, ignoring nested blocks", async () => {
+    pageFindFirst.mockResolvedValue({ id: "p1" })
+    blockFindMany.mockResolvedValue([
+      { id: "t", position: 1, parentId: null },
+      { id: "c1", position: 9, parentId: "t" },
+    ])
+    blockCreate.mockResolvedValue({ id: "new" })
+
+    await createTextBlock("u1", "p1", null)
+    expect(blockCreate.mock.calls[0][0].data).toMatchObject({
+      parentId: null,
+      position: 2,
+    })
+  })
+
+  it("creates a toggle's first child when given a block to go inside", async () => {
+    pageFindFirst.mockResolvedValue({ id: "p1" })
+    blockFindMany.mockResolvedValue([
+      { id: "t", position: 1, parentId: null },
+      { id: "c1", position: 4, parentId: "t" },
+      { id: "b", position: 2, parentId: null },
+    ])
+    blockCreate.mockResolvedValue({ id: "new" })
+
+    await createTextBlock("u1", "p1", null, "text", "t")
+    expect(blockCreate.mock.calls[0][0].data).toMatchObject({
+      parentId: "t",
+      position: 3,
+    })
+  })
+
+  it("starts an empty toggle's children at position 1", async () => {
+    pageFindFirst.mockResolvedValue({ id: "p1" })
+    blockFindMany.mockResolvedValue([{ id: "t", position: 7, parentId: null }])
+    blockCreate.mockResolvedValue({ id: "new" })
+
+    await createTextBlock("u1", "p1", null, "text", "t")
+    expect(blockCreate.mock.calls[0][0].data).toMatchObject({
+      parentId: "t",
+      position: 1,
+    })
+  })
+
+  it("returns null when the block to go inside isn't on the page", async () => {
+    pageFindFirst.mockResolvedValue({ id: "p1" })
+    blockFindMany.mockResolvedValue([{ id: "t", position: 1, parentId: null }])
+
+    await expect(
+      createTextBlock("u1", "p1", null, "text", "other")
+    ).resolves.toBeNull()
+    expect(blockCreate).not.toHaveBeenCalled()
   })
 })
 

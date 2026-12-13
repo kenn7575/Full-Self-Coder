@@ -18,6 +18,14 @@ export function blockLook(type: string, listNumber?: number): BlockLook {
   if (type === "to_do") {
     return { label: "To-do", placeholder: "To-do", className: "", marker: null }
   }
+  if (type === "toggle") {
+    return {
+      label: "Toggle",
+      placeholder: "Toggle",
+      className: "",
+      marker: null,
+    }
+  }
   if (type === "bulleted_list") {
     return {
       label: "Bulleted list item",
@@ -59,7 +67,7 @@ export function blockLook(type: string, listNumber?: number): BlockLook {
     default:
       return {
         label: "Text block",
-        placeholder: "Type something… (# heading, - list, [] to-do)",
+        placeholder: "Type something… (# heading, - list, [] to-do, > toggle)",
         className: "",
         marker: null,
       }
