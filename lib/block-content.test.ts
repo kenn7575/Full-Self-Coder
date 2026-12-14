@@ -53,6 +53,7 @@ describe("isBlockType", () => {
       "numbered_list",
       "to_do",
       "toggle",
+      "code",
     ]) {
       expect(isBlockType(type)).toBe(true)
     }
@@ -140,8 +141,19 @@ describe("markdownShortcut", () => {
     expect(markdownShortcut("> ")).toEqual({ type: "toggle", text: "" })
   })
 
+  it("turns three leading backticks into a code block, no space needed", () => {
+    expect(markdownShortcut("```")).toEqual({ type: "code", text: "" })
+    expect(markdownShortcut("```const x = 1")).toEqual({
+      type: "code",
+      text: "const x = 1",
+    })
+  })
+
   it("ignores text without a shortcut", () => {
     for (const value of [
+      "``",
+      " ```",
+      "a ```",
       ">x",
       ">> x",
       "-Milk",
@@ -178,6 +190,7 @@ describe("nextBlockType", () => {
     expect(nextBlockType("heading_1")).toBe("text")
     expect(nextBlockType("text")).toBe("text")
     expect(nextBlockType("toggle")).toBe("text")
+    expect(nextBlockType("code")).toBe("text")
   })
 })
 

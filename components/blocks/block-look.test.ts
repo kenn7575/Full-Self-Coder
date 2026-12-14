@@ -6,7 +6,8 @@ describe("blockLook", () => {
   it("describes a text block with the shortcut hint", () => {
     expect(blockLook("text")).toEqual({
       label: "Text block",
-      placeholder: "Type something… (# heading, - list, [] to-do, > toggle)",
+      placeholder:
+        "Type something… (# heading, - list, [] to-do, > toggle, ``` code)",
       className: "",
       marker: null,
     })
@@ -17,6 +18,15 @@ describe("blockLook", () => {
       label: "Toggle",
       placeholder: "Toggle",
       className: "",
+      marker: null,
+    })
+  })
+
+  it("describes a code block in a monospace font", () => {
+    expect(blockLook("code")).toEqual({
+      label: "Code",
+      placeholder: "Code",
+      className: "my-1 rounded-md bg-muted px-3 py-2 font-mono text-sm",
       marker: null,
     })
   })
