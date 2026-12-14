@@ -24,7 +24,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 - [x] Bulleted and numbered lists (PR #25)
 - [x] To-do blocks with a checkbox (PR #26)
 - [x] Toggle blocks (PR #?)
-- [ ] Code blocks
+- [x] Code blocks (PR #?)
 - [ ] Quote blocks
 - [ ] Callout blocks
 - [ ] Divider blocks

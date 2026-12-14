@@ -26,6 +26,14 @@ export function blockLook(type: string, listNumber?: number): BlockLook {
       marker: null,
     }
   }
+  if (type === "code") {
+    return {
+      label: "Code",
+      placeholder: "Code",
+      className: "my-1 rounded-md bg-muted px-3 py-2 font-mono text-sm",
+      marker: null,
+    }
+  }
   if (type === "bulleted_list") {
     return {
       label: "Bulleted list item",
@@ -67,7 +75,8 @@ export function blockLook(type: string, listNumber?: number): BlockLook {
     default:
       return {
         label: "Text block",
-        placeholder: "Type something… (# heading, - list, [] to-do, > toggle)",
+        placeholder:
+          "Type something… (# heading, - list, [] to-do, > toggle, ``` code)",
         className: "",
         marker: null,
       }

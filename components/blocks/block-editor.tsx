@@ -62,7 +62,9 @@ const fieldClass =
  * ticks on click, Space when it has focus, or Ctrl/Cmd+Enter while typing in
  * it. A toggle shows or hides the blocks nested inside it on click of its
  * arrow or Ctrl/Cmd+Enter; Enter in an open toggle starts its first nested
- * block. Which toggles are open is remembered in this browser.
+ * block. Which toggles are open is remembered in this browser. "```" turns
+ * a text block into a code block: monospace, not spell-checked, Enter is a
+ * line break and Ctrl/Cmd+Enter adds a text block below.
  */
 export function BlockEditor({
   pageId,
@@ -255,6 +257,7 @@ export function BlockEditor({
     const look = blockLook(block.type, numbers.get(block.id))
     const isDone = block.type === "to_do" && block.checked
     const isToggle = block.type === "toggle"
+    const isCode = block.type === "code"
     const open = isToggle && isOpen(block.id)
     const children = childrenOf.get(block.id) ?? []
     const childrenId = `block-children-${block.id}`
@@ -323,6 +326,9 @@ export function BlockEditor({
             maxLength={BLOCK_TEXT_MAX_LENGTH}
             rows={1}
             placeholder={look.placeholder}
+            spellCheck={!isCode}
+            autoCapitalize={isCode ? "off" : undefined}
+            autoCorrect={isCode ? "off" : undefined}
             className={cn(
               fieldClass,
               "min-w-0 flex-1",
@@ -351,7 +357,19 @@ export function BlockEditor({
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return
               const field = e.currentTarget
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && isToggle) {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && isCode) {
+                // Ctrl/Cmd+Enter leaves the code block for a text block.
+                e.preventDefault()
+                save(block.id, field.value)
+                addBlockAfter(block.id, "text")
+              } else if (e.key === "Enter" && isCode) {
+                // Enter (and Shift+Enter) in code is a plain line break.
+                return
+              } else if (
+                e.key === "Enter" &&
+                (e.ctrlKey || e.metaKey) &&
+                isToggle
+              ) {
                 // Ctrl/Cmd+Enter opens or closes the toggle being typed in.
                 e.preventDefault()
                 setToggleOpen([block.id], !open)
