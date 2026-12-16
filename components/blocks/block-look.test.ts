@@ -6,7 +6,8 @@ describe("blockLook", () => {
   it("describes a text block with the shortcut hint", () => {
     expect(blockLook("text")).toEqual({
       label: "Text block",
-      placeholder: "Type something… (# heading, - list, [] to-do, > toggle)",
+      placeholder:
+        'Type something… (# heading, - list, [] to-do, > toggle, " quote)',
       className: "",
       marker: null,
     })
@@ -17,6 +18,15 @@ describe("blockLook", () => {
       label: "Toggle",
       placeholder: "Toggle",
       className: "",
+      marker: null,
+    })
+  })
+
+  it("sets a quote off with a bar on its left", () => {
+    expect(blockLook("quote")).toEqual({
+      label: "Quote",
+      placeholder: "Quote",
+      className: "rounded-none border-l-[3px] border-foreground pl-3",
       marker: null,
     })
   })

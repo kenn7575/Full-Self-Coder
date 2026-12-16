@@ -26,6 +26,14 @@ export function blockLook(type: string, listNumber?: number): BlockLook {
       marker: null,
     }
   }
+  if (type === "quote") {
+    return {
+      label: "Quote",
+      placeholder: "Quote",
+      className: "rounded-none border-l-[3px] border-foreground pl-3",
+      marker: null,
+    }
+  }
   if (type === "bulleted_list") {
     return {
       label: "Bulleted list item",
@@ -67,7 +75,8 @@ export function blockLook(type: string, listNumber?: number): BlockLook {
     default:
       return {
         label: "Text block",
-        placeholder: "Type something… (# heading, - list, [] to-do, > toggle)",
+        placeholder:
+          'Type something… (# heading, - list, [] to-do, > toggle, " quote)',
         className: "",
         marker: null,
       }
