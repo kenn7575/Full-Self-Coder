@@ -53,6 +53,7 @@ describe("isBlockType", () => {
       "numbered_list",
       "to_do",
       "toggle",
+      "quote",
     ]) {
       expect(isBlockType(type)).toBe(true)
     }
@@ -140,8 +141,19 @@ describe("markdownShortcut", () => {
     expect(markdownShortcut("> ")).toEqual({ type: "toggle", text: "" })
   })
 
+  it('turns a leading " (straight or curly) plus a space into a quote', () => {
+    expect(markdownShortcut('" To be or not')).toEqual({
+      type: "quote",
+      text: "To be or not",
+    })
+    expect(markdownShortcut("“ ")).toEqual({ type: "quote", text: "" })
+  })
+
   it("ignores text without a shortcut", () => {
     for (const value of [
+      '"x',
+      '"" x',
+      'Say " x',
       ">x",
       ">> x",
       "-Milk",
@@ -167,6 +179,7 @@ describe("isListType", () => {
     expect(isListType("text")).toBe(false)
     expect(isListType("heading_1")).toBe(false)
     expect(isListType("toggle")).toBe(false)
+    expect(isListType("quote")).toBe(false)
   })
 })
 
@@ -178,6 +191,7 @@ describe("nextBlockType", () => {
     expect(nextBlockType("heading_1")).toBe("text")
     expect(nextBlockType("text")).toBe("text")
     expect(nextBlockType("toggle")).toBe("text")
+    expect(nextBlockType("quote")).toBe("text")
   })
 })
 
