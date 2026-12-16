@@ -56,9 +56,10 @@ const fieldClass =
  * (Shift+Enter is a line break) and Backspace in an empty block deletes it.
  * Typing "# ", "## " or "### " at the start of a text block turns it into a
  * heading, "- " or "* " into a bulleted list item, "1. " into a numbered
- * one, "[] " into a to-do, "> " into a toggle and '" ' into a quote;
- * Backspace at the start of any of these turns it back into text. Enter after
- * a quote starts a text block; Shift+Enter adds a line inside it. Enter in a list item or to-do
+ * one, "[] " into a to-do, "> " into a toggle, '" ' into a quote and "! "
+ * into a callout; Backspace at the start of any of these turns it back into
+ * text. Enter after a quote or callout starts a text block; Shift+Enter adds
+ * a line inside it. Enter in a list item or to-do
  * continues the list; Enter in an empty one ends it. A to-do's checkbox
  * ticks on click, Space when it has focus, or Ctrl/Cmd+Enter while typing in
  * it. A toggle shows or hides the blocks nested inside it on click of its
@@ -312,7 +313,7 @@ export function BlockEditor({
     // doesn't remount its field and lose the text and caret.
     return (
       <div key={block.id}>
-        <div className="flex items-start">
+        <div className={cn("flex items-start", look.rowClassName)}>
           {leading}
           <textarea
             ref={(el) => {

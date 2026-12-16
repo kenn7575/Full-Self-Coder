@@ -8,6 +8,8 @@ export type BlockLook = {
   className: string
   /** Text shown before a list item ("•" or "3."); null for other kinds. */
   marker: string | null
+  /** Styles for the whole row (leading marker and field), e.g. a callout box. */
+  rowClassName?: string
 }
 
 /**
@@ -32,6 +34,15 @@ export function blockLook(type: string, listNumber?: number): BlockLook {
       placeholder: "Quote",
       className: "rounded-none border-l-[3px] border-foreground pl-3",
       marker: null,
+    }
+  }
+  if (type === "callout") {
+    return {
+      label: "Callout",
+      placeholder: "Callout",
+      className: "",
+      marker: "💡",
+      rowClassName: "rounded-md bg-muted px-2 py-1.5",
     }
   }
   if (type === "bulleted_list") {
@@ -76,7 +87,7 @@ export function blockLook(type: string, listNumber?: number): BlockLook {
       return {
         label: "Text block",
         placeholder:
-          'Type something… (# heading, - list, [] to-do, > toggle, " quote)',
+          'Type something… (# heading, - list, [] to-do, > toggle, " quote, ! callout)',
         className: "",
         marker: null,
       }
