@@ -7,7 +7,7 @@ describe("blockLook", () => {
     expect(blockLook("text")).toEqual({
       label: "Text block",
       placeholder:
-        'Type something… (# heading, - list, [] to-do, > toggle, " quote)',
+        'Type something… (# heading, - list, [] to-do, > toggle, " quote, ! callout)',
       className: "",
       marker: null,
     })
@@ -28,6 +28,16 @@ describe("blockLook", () => {
       placeholder: "Quote",
       className: "rounded-none border-l-[3px] border-foreground pl-3",
       marker: null,
+    })
+  })
+
+  it("boxes a callout on a tinted background behind a lightbulb", () => {
+    expect(blockLook("callout")).toEqual({
+      label: "Callout",
+      placeholder: "Callout",
+      className: "",
+      marker: "💡",
+      rowClassName: "rounded-md bg-muted px-2 py-1.5",
     })
   })
 

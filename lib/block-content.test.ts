@@ -54,6 +54,7 @@ describe("isBlockType", () => {
       "to_do",
       "toggle",
       "quote",
+      "callout",
     ]) {
       expect(isBlockType(type)).toBe(true)
     }
@@ -149,8 +150,19 @@ describe("markdownShortcut", () => {
     expect(markdownShortcut("“ ")).toEqual({ type: "quote", text: "" })
   })
 
+  it("turns a leading ! plus a space into a callout", () => {
+    expect(markdownShortcut("! Remember the milk")).toEqual({
+      type: "callout",
+      text: "Remember the milk",
+    })
+    expect(markdownShortcut("! ")).toEqual({ type: "callout", text: "" })
+  })
+
   it("ignores text without a shortcut", () => {
     for (const value of [
+      "!x",
+      "!! x",
+      "Wow! x",
       '"x',
       '"" x',
       'Say " x',
@@ -180,6 +192,7 @@ describe("isListType", () => {
     expect(isListType("heading_1")).toBe(false)
     expect(isListType("toggle")).toBe(false)
     expect(isListType("quote")).toBe(false)
+    expect(isListType("callout")).toBe(false)
   })
 })
 
@@ -192,6 +205,7 @@ describe("nextBlockType", () => {
     expect(nextBlockType("text")).toBe("text")
     expect(nextBlockType("toggle")).toBe("text")
     expect(nextBlockType("quote")).toBe("text")
+    expect(nextBlockType("callout")).toBe("text")
   })
 })
 
