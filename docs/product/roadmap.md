@@ -27,7 +27,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 - [ ] Code blocks
 - [x] Quote blocks (PR #?)
 - [x] Callout blocks (PR #?)
-- [ ] Divider blocks
+- [x] Divider blocks (PR #?)
 - [ ] Image blocks uploaded via signed URLs
 - [ ] Keyboard navigation between blocks with arrow keys, Enter and Backspace
 

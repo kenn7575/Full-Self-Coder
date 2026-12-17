@@ -55,6 +55,7 @@ describe("isBlockType", () => {
       "toggle",
       "quote",
       "callout",
+      "divider",
     ]) {
       expect(isBlockType(type)).toBe(true)
     }
@@ -158,8 +159,17 @@ describe("markdownShortcut", () => {
     expect(markdownShortcut("! ")).toEqual({ type: "callout", text: "" })
   })
 
+  it("turns a block holding just --- into a divider", () => {
+    expect(markdownShortcut("---")).toEqual({ type: "divider", text: "" })
+  })
+
   it("ignores text without a shortcut", () => {
     for (const value of [
+      "--",
+      "----",
+      "--- ",
+      "---x",
+      "x---",
       "!x",
       "!! x",
       "Wow! x",
@@ -193,6 +203,7 @@ describe("isListType", () => {
     expect(isListType("toggle")).toBe(false)
     expect(isListType("quote")).toBe(false)
     expect(isListType("callout")).toBe(false)
+    expect(isListType("divider")).toBe(false)
   })
 })
 
@@ -206,6 +217,7 @@ describe("nextBlockType", () => {
     expect(nextBlockType("toggle")).toBe("text")
     expect(nextBlockType("quote")).toBe("text")
     expect(nextBlockType("callout")).toBe("text")
+    expect(nextBlockType("divider")).toBe("text")
   })
 })
 
