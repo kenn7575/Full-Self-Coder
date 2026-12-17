@@ -7,7 +7,7 @@ describe("blockLook", () => {
     expect(blockLook("text")).toEqual({
       label: "Text block",
       placeholder:
-        'Type something… (# heading, - list, [] to-do, > toggle, " quote, ! callout)',
+        'Type something… (# heading, - list, [] to-do, > toggle, " quote, ! callout, --- divider)',
       className: "",
       marker: null,
     })
@@ -38,6 +38,15 @@ describe("blockLook", () => {
       className: "",
       marker: "💡",
       rowClassName: "rounded-md bg-muted px-2 py-1.5",
+    })
+  })
+
+  it("names a divider", () => {
+    expect(blockLook("divider")).toEqual({
+      label: "Divider",
+      placeholder: "",
+      className: "",
+      marker: null,
     })
   })
 

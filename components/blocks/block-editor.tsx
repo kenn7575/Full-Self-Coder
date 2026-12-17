@@ -64,7 +64,9 @@ const fieldClass =
  * ticks on click, Space when it has focus, or Ctrl/Cmd+Enter while typing in
  * it. A toggle shows or hides the blocks nested inside it on click of its
  * arrow or Ctrl/Cmd+Enter; Enter in an open toggle starts its first nested
- * block. Which toggles are open is remembered in this browser.
+ * block. Which toggles are open is remembered in this browser. "---" alone
+ * in a text block turns it into a divider and starts a text block below;
+ * a focused divider takes Enter (new block below) and Backspace (delete).
  */
 export function BlockEditor({
   pageId,
@@ -82,7 +84,8 @@ export function BlockEditor({
   const [isPending, startTransition] = useTransition()
   const { state: openToggles, setFlags: setToggleOpen } =
     usePersistedFlags(OPEN_TOGGLES_KEY)
-  const fields = useRef(new Map<string, HTMLTextAreaElement>())
+  // Each block's text field, or the divider itself (which holds no text).
+  const fields = useRef(new Map<string, HTMLElement>())
   // Last text sent to the server per block, to skip no-op saves.
   const saved = useRef(new Map(initialBlocks.map((b) => [b.id, b.content])))
   // Typed text waiting for its debounced save, with the timer that sends it.
@@ -107,6 +110,7 @@ export function BlockEditor({
     const field = fields.current.get(focus.id)
     if (!field) return
     field.focus()
+    if (!(field instanceof HTMLTextAreaElement)) return
     const caret = focus.caret === "start" ? 0 : field.value.length
     field.setSelectionRange(caret, caret)
   }, [focus])
@@ -307,6 +311,65 @@ export function BlockEditor({
     // A closed toggle hides what's inside; nested blocks under any other
     // kind (e.g. a toggle turned back into text) stay indented below it.
     const showChildren = isToggle ? open : children.length > 0
+    const nested = showChildren && (
+      <div
+        id={childrenId}
+        role={isToggle ? "group" : undefined}
+        aria-label={isToggle ? "Inside toggle" : undefined}
+        className="flex flex-col gap-1 pl-6"
+      >
+        {children.map(renderBlock)}
+        {isToggle && children.length === 0 && (
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={() => addBlockInside(block.id)}
+            className="-mx-1 self-start rounded-md px-1 py-0.5 text-left leading-relaxed text-muted-foreground/70 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/30"
+          >
+            Empty toggle. Add a block inside
+          </button>
+        )}
+      </div>
+    )
+
+    if (block.type === "divider") {
+      // No text to type, so the divider itself takes focus: Enter adds a
+      // text block below it, Backspace or Delete removes it.
+      return (
+        <div key={block.id}>
+          <div
+            ref={(el) => {
+              if (el) fields.current.set(block.id, el)
+              else fields.current.delete(block.id)
+            }}
+            role="group"
+            aria-label={look.label}
+            tabIndex={0}
+            className="-mx-1 flex h-7 cursor-default items-center rounded-md px-1 outline-none focus:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/30"
+            onMouseDown={(e) => {
+              // Focus without the browser's default handling on a div.
+              e.preventDefault()
+              e.currentTarget.focus()
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault()
+                addBlockAfter(block.id)
+              } else if (
+                (e.key === "Backspace" || e.key === "Delete") &&
+                children.length === 0
+              ) {
+                e.preventDefault()
+                removeBlock(block.id)
+              }
+            }}
+          >
+            <hr className="w-full border-border" />
+          </div>
+          {nested}
+        </div>
+      )
+    }
 
     // Every block keeps the same element structure (the leading slot is
     // just empty), so turning a block into a list item, to-do or toggle
@@ -345,6 +408,8 @@ export function BlockEditor({
                 field.value = shortcut.text
                 field.setSelectionRange(0, 0)
                 turnInto(block.id, shortcut.type, shortcut.text)
+                // A divider holds no text, so writing goes on below it.
+                if (shortcut.type === "divider") addBlockAfter(block.id)
                 return
               }
               scheduleSave(block.id, field.value)
@@ -406,26 +471,7 @@ export function BlockEditor({
             }}
           />
         </div>
-        {showChildren && (
-          <div
-            id={childrenId}
-            role={isToggle ? "group" : undefined}
-            aria-label={isToggle ? "Inside toggle" : undefined}
-            className="flex flex-col gap-1 pl-6"
-          >
-            {children.map(renderBlock)}
-            {isToggle && children.length === 0 && (
-              <button
-                type="button"
-                disabled={isPending}
-                onClick={() => addBlockInside(block.id)}
-                className="-mx-1 self-start rounded-md px-1 py-0.5 text-left leading-relaxed text-muted-foreground/70 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/30"
-              >
-                Empty toggle. Add a block inside
-              </button>
-            )}
-          </div>
-        )}
+        {nested}
       </div>
     )
   }

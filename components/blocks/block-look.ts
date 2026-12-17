@@ -45,6 +45,9 @@ export function blockLook(type: string, listNumber?: number): BlockLook {
       rowClassName: "rounded-md bg-muted px-2 py-1.5",
     }
   }
+  if (type === "divider") {
+    return { label: "Divider", placeholder: "", className: "", marker: null }
+  }
   if (type === "bulleted_list") {
     return {
       label: "Bulleted list item",
@@ -87,7 +90,7 @@ export function blockLook(type: string, listNumber?: number): BlockLook {
       return {
         label: "Text block",
         placeholder:
-          'Type something… (# heading, - list, [] to-do, > toggle, " quote, ! callout)',
+          'Type something… (# heading, - list, [] to-do, > toggle, " quote, ! callout, --- divider)',
         className: "",
         marker: null,
       }
