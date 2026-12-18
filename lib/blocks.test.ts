@@ -175,6 +175,18 @@ describe("createTextBlock", () => {
     })
   })
 
+  it("creates a block holding the given text", async () => {
+    pageFindFirst.mockResolvedValue({ id: "p1" })
+    blockFindMany.mockResolvedValue([{ id: "b1", position: 1 }])
+    blockCreate.mockResolvedValue({ id: "b2" })
+
+    await createTextBlock("u1", "p1", "b1", "text", null, " world")
+    expect(blockCreate.mock.calls[0][0].data).toMatchObject({
+      type: "text",
+      content: " world",
+    })
+  })
+
   it("places a block after a nested one among that block's siblings", async () => {
     pageFindFirst.mockResolvedValue({ id: "p1" })
     blockFindMany.mockResolvedValue([

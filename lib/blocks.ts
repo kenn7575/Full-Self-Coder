@@ -40,15 +40,17 @@ export async function listBlocksForPage(
  * list item) on a page the user can see. With `insideBlockId` it becomes the
  * first block nested inside that block (a toggle's first child). Otherwise
  * it goes directly after `afterBlockId`, at the same nesting level, or at
- * the end of the page when that is null. Returns null (and creates nothing)
- * if the page isn't visible or a given block isn't on it.
+ * the end of the page when that is null. It holds `content` (empty unless
+ * given). Returns null (and creates nothing) if the page isn't visible or a
+ * given block isn't on it.
  */
 export async function createTextBlock(
   userId: string,
   pageId: string,
   afterBlockId: string | null,
   type: BlockType = "text",
-  insideBlockId: string | null = null
+  insideBlockId: string | null = null,
+  content = ""
 ): Promise<BlockSummary | null> {
   const page = await prisma.page.findFirst({
     where: { id: pageId, ...pageVisibleTo(userId) },
@@ -88,7 +90,7 @@ export async function createTextBlock(
       pageId,
       parentId,
       type,
-      content: "",
+      content,
       position: positionBetween(before, after),
     },
     select: blockSummary,

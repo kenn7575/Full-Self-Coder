@@ -29,7 +29,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 - [x] Callout blocks (PR #?)
 - [x] Divider blocks (PR #?)
 - [ ] Image blocks uploaded via signed URLs `[blocked: infra #33]`
-- [ ] Keyboard navigation between blocks with arrow keys, Enter and Backspace
+- [x] Keyboard navigation between blocks with arrow keys, Enter and Backspace (PR #?)
 
 ## Slash menu
 
