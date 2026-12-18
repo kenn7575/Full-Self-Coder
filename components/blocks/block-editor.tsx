@@ -33,6 +33,13 @@ import {
   nextBlockType,
   visibleBlocks,
 } from "@/lib/block-content"
+import {
+  arrowDirection,
+  blockBeside,
+  type Direction,
+  mergeTexts,
+  splitText,
+} from "@/lib/block-navigation"
 import { cn } from "@/lib/utils"
 
 export type BlockEditorHandle = {
@@ -40,12 +47,32 @@ export type BlockEditorHandle = {
   startWriting: () => void
 }
 
-type Focus = { id: string; caret: "start" | "end" }
+type Focus = { id: string; caret: "start" | "end" | number }
+
+/** Where a new block goes: after a block (or at the end), or inside one. */
+type Place = { after: string | null } | { inside: string }
+
+const DIVIDER_ARROWS: Record<string, Direction> = {
+  ArrowUp: "previous",
+  ArrowLeft: "previous",
+  ArrowDown: "next",
+  ArrowRight: "next",
+}
 
 const SAVE_DELAY_MS = 500
 
 // Block ids are globally unique, so one key covers every page.
 const OPEN_TOGGLES_KEY = "fsc:open-toggles"
+
+/** Modified arrows (selecting, word or line jumps) keep their usual meaning. */
+function hasModifier(e: {
+  shiftKey: boolean
+  altKey: boolean
+  ctrlKey: boolean
+  metaKey: boolean
+}) {
+  return e.shiftKey || e.altKey || e.ctrlKey || e.metaKey
+}
 
 const fieldClass =
   "field-sizing-content -mx-1 min-h-7 resize-none rounded-md bg-transparent px-1 py-0.5 leading-relaxed outline-none placeholder:text-muted-foreground/60 placeholder:opacity-0 focus:placeholder:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/30"
@@ -67,6 +94,10 @@ const fieldClass =
  * block. Which toggles are open is remembered in this browser. "---" alone
  * in a text block turns it into a divider and starts a text block below;
  * a focused divider takes Enter (new block below) and Backspace (delete).
+ * Arrow keys move between blocks: Up from a block's first line, Down from
+ * its last, Left from its very start and Right from its very end. Enter in
+ * the middle of text splits the block there, and Backspace at the start of
+ * a text block joins it onto the end of the block above.
  */
 export function BlockEditor({
   pageId,
@@ -111,7 +142,12 @@ export function BlockEditor({
     if (!field) return
     field.focus()
     if (!(field instanceof HTMLTextAreaElement)) return
-    const caret = focus.caret === "start" ? 0 : field.value.length
+    const caret =
+      focus.caret === "start"
+        ? 0
+        : focus.caret === "end"
+          ? field.value.length
+          : focus.caret
     field.setSelectionRange(caret, caret)
   }, [focus])
 
@@ -191,33 +227,132 @@ export function BlockEditor({
     run(() => setBlockCheckedAction(id, checked))
   }
 
+  /**
+   * Creates a block at `place` holding `content`, shows it and puts the
+   * caret at its start. After a block means after anything nested in it,
+   * at the same level; inside means as its first nested block.
+   */
+  async function createBlock(place: Place, type: BlockType, content = "") {
+    const inside = "inside" in place ? place.inside : null
+    const after = "after" in place ? place.after : null
+    const block = await createTextBlockAction(
+      pageId,
+      after,
+      type,
+      inside,
+      content
+    )
+    saved.current.set(block.id, block.content)
+    setBlocks((current) => {
+      const index = inside
+        ? current.findIndex((b) => b.id === inside) + 1
+        : after
+          ? insertionIndexAfter(current, after)
+          : current.length
+      return [...current.slice(0, index), block, ...current.slice(index)]
+    })
+    setFocus({ id: block.id, caret: "start" })
+  }
+
   /** A new block after `afterId` (and anything nested in it), same level. */
   function addBlockAfter(afterId: string | null, type: BlockType = "text") {
-    run(async () => {
-      const block = await createTextBlockAction(pageId, afterId, type)
-      saved.current.set(block.id, block.content)
-      setBlocks((current) => {
-        const index = afterId
-          ? insertionIndexAfter(current, afterId)
-          : current.length
-        return [...current.slice(0, index), block, ...current.slice(index)]
-      })
-      setFocus({ id: block.id, caret: "start" })
-    })
+    run(() => createBlock({ after: afterId }, type))
   }
 
   /** A new text block as the first one nested inside `parentId`. */
   function addBlockInside(parentId: string) {
     setToggleOpen([parentId], true)
+    run(() => createBlock({ inside: parentId }, "text"))
+  }
+
+  /**
+   * Enter: the text after the caret moves into a new block below (or into
+   * an open toggle), and the text before it stays. The new block is saved
+   * before the old one is shortened, so a failure can't lose text.
+   */
+  function splitBlock(
+    block: BlockSummary,
+    field: HTMLTextAreaElement,
+    place: Place,
+    type: BlockType
+  ) {
+    const original = field.value
+    const { before, after } = splitText(field)
+    field.value = before
+    cancelPendingSave(block.id)
+    rememberText(block.id, before)
     run(async () => {
-      const block = await createTextBlockAction(pageId, null, "text", parentId)
-      saved.current.set(block.id, block.content)
-      setBlocks((current) => {
-        const index = current.findIndex((b) => b.id === parentId) + 1
-        return [...current.slice(0, index), block, ...current.slice(index)]
-      })
-      setFocus({ id: block.id, caret: "start" })
+      try {
+        await createBlock(place, type, after)
+      } catch (error) {
+        field.value = original
+        rememberText(block.id, original)
+        throw error
+      }
+      if (saved.current.get(block.id) === before) return
+      saved.current.set(block.id, before)
+      const result = await updateBlockTextAction(block.id, before)
+      if (result.error) setError(result.error)
     })
+  }
+
+  /** Moves focus to the block before or after `id`, if there is one. */
+  function focusBeside(id: string, direction: Direction) {
+    const target = blockBeside(visibleBlocks(blocks, isOpen), id, direction)
+    if (!target) return false
+    setFocus({
+      id: target.id,
+      caret: direction === "previous" ? "end" : "start",
+    })
+    return true
+  }
+
+  /**
+   * Backspace at the start of a text block: its text joins the end of the
+   * block above, then it is deleted (in that order, so nothing is lost if
+   * the delete fails). Above a divider, it moves onto the divider instead.
+   * Returns false when there is nothing to join onto.
+   */
+  function joinWithPrevious(block: BlockSummary, text: string) {
+    const above = blockBeside(
+      visibleBlocks(blocks, isOpen),
+      block.id,
+      "previous"
+    )
+    if (!above) return false
+    if (above.type === "divider") {
+      setFocus({ id: above.id, caret: "end" })
+      return true
+    }
+    const aboveField = fields.current.get(above.id)
+    const aboveText =
+      aboveField instanceof HTMLTextAreaElement
+        ? aboveField.value
+        : above.content
+    const merged = mergeTexts(aboveText, text)
+    if (!merged) return false
+    if (aboveField instanceof HTMLTextAreaElement) {
+      aboveField.value = merged.text
+    }
+    cancelPendingSave(above.id)
+    cancelPendingSave(block.id)
+    saved.current.set(above.id, merged.text)
+    saved.current.delete(block.id)
+    setBlocks((current) =>
+      current
+        .filter((b) => b.id !== block.id)
+        .map((b) => (b.id === above.id ? { ...b, content: merged.text } : b))
+    )
+    setFocus({ id: above.id, caret: merged.caret })
+    run(async () => {
+      const result = await updateBlockTextAction(above.id, merged.text)
+      if (result.error) {
+        setError(result.error)
+        return
+      }
+      await deleteBlockAction(block.id)
+    })
+    return true
   }
 
   function removeBlock(id: string) {
@@ -352,7 +487,10 @@ export function BlockEditor({
               e.currentTarget.focus()
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              const direction = DIVIDER_ARROWS[e.key]
+              if (direction && !hasModifier(e)) {
+                if (focusBeside(block.id, direction)) e.preventDefault()
+              } else if (e.key === "Enter") {
                 e.preventDefault()
                 addBlockAfter(block.id)
               } else if (
@@ -418,7 +556,33 @@ export function BlockEditor({
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return
               const field = e.currentTarget
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && isToggle) {
+              const direction = hasModifier(e)
+                ? null
+                : arrowDirection(e.key, field)
+              if (direction) {
+                const edge = direction === "previous" ? 0 : field.value.length
+                if (field.selectionStart === edge) {
+                  if (focusBeside(block.id, direction)) e.preventDefault()
+                } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                  // The caret is on the first (or last) line of text, but
+                  // that line may wrap. Let the browser move the caret; if it
+                  // lands on the edge, it was on the top (or bottom) visual
+                  // row, so carry on into the next block.
+                  setTimeout(() => {
+                    if (
+                      document.activeElement === field &&
+                      field.selectionStart === edge &&
+                      field.selectionEnd === edge
+                    ) {
+                      focusBeside(block.id, direction)
+                    }
+                  })
+                }
+              } else if (
+                e.key === "Enter" &&
+                (e.ctrlKey || e.metaKey) &&
+                isToggle
+              ) {
                 // Ctrl/Cmd+Enter opens or closes the toggle being typed in.
                 e.preventDefault()
                 setToggleOpen([block.id], !open)
@@ -442,12 +606,15 @@ export function BlockEditor({
               } else if (e.key === "Enter" && !e.shiftKey && open) {
                 // Enter in an open toggle writes inside it.
                 e.preventDefault()
-                save(block.id, field.value)
-                addBlockInside(block.id)
+                splitBlock(block, field, { inside: block.id }, "text")
               } else if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault()
-                save(block.id, field.value)
-                addBlockAfter(block.id, nextBlockType(block.type))
+                splitBlock(
+                  block,
+                  field,
+                  { after: block.id },
+                  nextBlockType(block.type)
+                )
               } else if (
                 e.key === "Backspace" &&
                 block.type !== "text" &&
@@ -467,6 +634,15 @@ export function BlockEditor({
                 // stray Backspace can't take its contents with it.
                 e.preventDefault()
                 removeBlock(block.id)
+              } else if (
+                e.key === "Backspace" &&
+                field.selectionStart === 0 &&
+                field.selectionEnd === 0 &&
+                children.length === 0 &&
+                joinWithPrevious(block, field.value)
+              ) {
+                // Joined onto the block above (or moved onto a divider).
+                e.preventDefault()
               }
             }}
           />

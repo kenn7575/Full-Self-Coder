@@ -22,14 +22,16 @@ import { requireUser } from "@/lib/session"
  * Creates an empty block on a page, after `afterBlockId` or at the end when
  * it is null. It is a text block unless `type` is given (e.g. the next list
  * item). With `insideBlockId` it is instead the first block nested inside
- * that one (a toggle's first child). Visibility is enforced by
+ * that one (a toggle's first child). With `content` it starts with that
+ * text (the end of a block split by Enter). Visibility is enforced by
  * `createTextBlock`.
  */
 export async function createTextBlockAction(
   pageId: string,
   afterBlockId: string | null,
   type: BlockType = "text",
-  insideBlockId: string | null = null
+  insideBlockId: string | null = null,
+  content = ""
 ): Promise<BlockSummary> {
   const user = await requireUser()
   if (typeof pageId !== "string" || !pageId) throw new Error("Page not found")
@@ -46,12 +48,15 @@ export async function createTextBlockAction(
     throw new Error("Block not found")
   }
   if (!isBlockType(type)) throw new Error("Invalid block type")
+  const parsed = parseBlockText(content)
+  if ("error" in parsed) throw new Error("Invalid text")
   const block = await createTextBlock(
     user.id,
     pageId,
     afterBlockId,
     type,
-    insideBlockId
+    insideBlockId,
+    parsed.text
   )
   if (!block) throw new Error("Page not found")
   return block

@@ -49,7 +49,8 @@ describe("createTextBlockAction", () => {
       "p1",
       "b1",
       "text",
-      null
+      null,
+      ""
     )
   })
 
@@ -62,7 +63,8 @@ describe("createTextBlockAction", () => {
       "p1",
       null,
       "text",
-      null
+      null,
+      ""
     )
   })
 
@@ -75,7 +77,8 @@ describe("createTextBlockAction", () => {
       "p1",
       "b1",
       "numbered_list",
-      null
+      null,
+      ""
     )
   })
 
@@ -83,13 +86,50 @@ describe("createTextBlockAction", () => {
     createTextBlock.mockResolvedValue({ id: "c1" })
 
     await createTextBlockAction("p1", null, "text", "t1")
-    expect(createTextBlock).toHaveBeenCalledWith("u1", "p1", null, "text", "t1")
+    expect(createTextBlock).toHaveBeenCalledWith(
+      "u1",
+      "p1",
+      null,
+      "text",
+      "t1",
+      ""
+    )
+  })
+
+  it("creates a block holding the given text, e.g. the end of a split block", async () => {
+    createTextBlock.mockResolvedValue({ id: "b2" })
+
+    await createTextBlockAction("p1", "b1", "text", null, " world")
+    expect(createTextBlock).toHaveBeenCalledWith(
+      "u1",
+      "p1",
+      "b1",
+      "text",
+      null,
+      " world"
+    )
+  })
+
+  it("rejects text that is too long or not a string", async () => {
+    await expect(
+      createTextBlockAction(
+        "p1",
+        "b1",
+        "text",
+        null,
+        "a".repeat(BLOCK_TEXT_MAX_LENGTH + 1)
+      )
+    ).rejects.toThrow("Invalid text")
+    await expect(
+      createTextBlockAction("p1", "b1", "text", null, 5 as unknown as string)
+    ).rejects.toThrow("Invalid text")
+    expect(createTextBlock).not.toHaveBeenCalled()
   })
 
   it("rejects a bad block to nest inside without touching the database", async () => {
-    await expect(
-      createTextBlockAction("p1", null, "text", "")
-    ).rejects.toThrow("Block not found")
+    await expect(createTextBlockAction("p1", null, "text", "")).rejects.toThrow(
+      "Block not found"
+    )
     await expect(
       createTextBlockAction("p1", null, "text", 5 as unknown as string)
     ).rejects.toThrow("Block not found")
