@@ -28,7 +28,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 - [x] Quote blocks (PR #?)
 - [x] Callout blocks (PR #?)
 - [x] Divider blocks (PR #?)
-- [ ] Image blocks uploaded via signed URLs
+- [ ] Image blocks uploaded via signed URLs `[blocked: infra #33]`
 - [ ] Keyboard navigation between blocks with arrow keys, Enter and Backspace
 
 ## Slash menu
@@ -68,7 +68,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 ## Page icons and covers
 
 - [ ] Emoji icon for a page
-- [ ] Cover image for a page uploaded via signed URLs
+- [ ] Cover image for a page uploaded via signed URLs `[blocked: infra #33]`
 
 ## Databases
 
