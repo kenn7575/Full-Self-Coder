@@ -5,6 +5,7 @@ import {
   type ReactNode,
   type Ref,
   useEffect,
+  useId,
   useImperativeHandle,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import {
   updateBlockTextAction,
 } from "@/app/(app)/block-actions"
 import { blockLook } from "@/components/blocks/block-look"
+import { SlashMenu, slashOptionId } from "@/components/blocks/slash-menu"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { usePersistedFlags } from "@/hooks/use-persisted-flags"
@@ -40,6 +42,13 @@ import {
   mergeTexts,
   splitText,
 } from "@/lib/block-navigation"
+import {
+  moveHighlight,
+  removeSlash,
+  SLASH_MENU_ITEMS,
+  slashJustTyped,
+  slashMenuStillOpen,
+} from "@/lib/slash-menu"
 import { cn } from "@/lib/utils"
 
 export type BlockEditorHandle = {
@@ -48,6 +57,9 @@ export type BlockEditorHandle = {
 }
 
 type Focus = { id: string; caret: "start" | "end" | number }
+
+/** The open slash menu: which block, where its slash is, what's highlighted. */
+type Slash = { blockId: string; index: number; highlight: number }
 
 /** Where a new block goes: after a block (or at the end), or inside one. */
 type Place = { after: string | null } | { inside: string }
@@ -97,7 +109,10 @@ const fieldClass =
  * Arrow keys move between blocks: Up from a block's first line, Down from
  * its last, Left from its very start and Right from its very end. Enter in
  * the middle of text splits the block there, and Backspace at the start of
- * a text block joins it onto the end of the block above.
+ * a text block joins it onto the end of the block above. "/" at the start of
+ * a word opens the slash menu of block types (arrows move, Enter or Tab
+ * picks, Escape closes): an empty block turns into the pick, otherwise the
+ * pick is added below.
  */
 export function BlockEditor({
   pageId,
@@ -111,6 +126,8 @@ export function BlockEditor({
   // In reading order: every block is followed by the blocks nested in it.
   const [blocks, setBlocks] = useState(initialBlocks)
   const [focus, setFocus] = useState<Focus | null>(null)
+  const [slash, setSlash] = useState<Slash | null>(null)
+  const slashMenuId = useId()
   const [error, setError] = useState<string>()
   const [isPending, startTransition] = useTransition()
   const { state: openToggles, setFlags: setToggleOpen } =
@@ -243,6 +260,8 @@ export function BlockEditor({
       content
     )
     saved.current.set(block.id, block.content)
+    // A new toggle starts open, ready for something to go inside it.
+    if (block.type === "toggle") setToggleOpen([block.id], true)
     setBlocks((current) => {
       const index = inside
         ? current.findIndex((b) => b.id === inside) + 1
@@ -370,6 +389,30 @@ export function BlockEditor({
       })
     }
     run(() => deleteBlockAction(id))
+  }
+
+  /**
+   * Picks `type` from the slash menu: the slash goes, then an empty block
+   * becomes that type and one with text gets a new block of it below.
+   */
+  function pickFromSlashMenu(
+    block: BlockSummary,
+    field: HTMLTextAreaElement,
+    type: BlockType
+  ) {
+    if (!slash) return
+    const { text, caret } = removeSlash(field.value, slash.index)
+    setSlash(null)
+    field.value = text
+    field.setSelectionRange(caret, caret)
+    if (text === "") {
+      turnInto(block.id, type, "")
+      // A divider holds no text, so writing goes on below it.
+      if (type === "divider") addBlockAfter(block.id)
+      return
+    }
+    save(block.id, text)
+    addBlockAfter(block.id, type)
   }
 
   useImperativeHandle(ref, () => ({
@@ -512,9 +555,10 @@ export function BlockEditor({
     // Every block keeps the same element structure (the leading slot is
     // just empty), so turning a block into a list item, to-do or toggle
     // doesn't remount its field and lose the text and caret.
+    const menuOpen = slash?.blockId === block.id
     return (
       <div key={block.id}>
-        <div className={cn("flex items-start", look.rowClassName)}>
+        <div className={cn("relative flex items-start", look.rowClassName)}>
           {leading}
           <textarea
             ref={(el) => {
@@ -522,6 +566,10 @@ export function BlockEditor({
               else fields.current.delete(block.id)
             }}
             aria-label={look.label}
+            aria-controls={menuOpen ? slashMenuId : undefined}
+            aria-activedescendant={
+              menuOpen ? slashOptionId(slashMenuId, slash.highlight) : undefined
+            }
             defaultValue={block.content}
             maxLength={BLOCK_TEXT_MAX_LENGTH}
             rows={1}
@@ -550,12 +598,67 @@ export function BlockEditor({
                 if (shortcut.type === "divider") addBlockAfter(block.id)
                 return
               }
+              const caret = field.selectionStart
+              if (menuOpen) {
+                if (!slashMenuStillOpen(field.value, slash.index, caret)) {
+                  setSlash(null)
+                }
+              } else {
+                const index = slashJustTyped(field.value, caret)
+                if (index !== null) {
+                  setSlash({ blockId: block.id, index, highlight: 0 })
+                }
+              }
               scheduleSave(block.id, field.value)
             }}
-            onBlur={(e) => save(block.id, e.currentTarget.value)}
+            onSelect={(e) => {
+              // Moving the caret away from the slash closes the menu.
+              const field = e.currentTarget
+              if (
+                menuOpen &&
+                !slashMenuStillOpen(
+                  field.value,
+                  slash.index,
+                  field.selectionStart
+                )
+              ) {
+                setSlash(null)
+              }
+            }}
+            onBlur={(e) => {
+              if (menuOpen) setSlash(null)
+              save(block.id, e.currentTarget.value)
+            }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return
               const field = e.currentTarget
+              if (menuOpen) {
+                // The open slash menu takes the keys that drive it.
+                const count = SLASH_MENU_ITEMS.length
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault()
+                  const delta = e.key === "ArrowDown" ? 1 : -1
+                  setSlash({
+                    ...slash,
+                    highlight: moveHighlight(slash.highlight, delta, count),
+                  })
+                  return
+                }
+                if (
+                  (e.key === "Enter" || e.key === "Tab") &&
+                  !hasModifier(e)
+                ) {
+                  e.preventDefault()
+                  const item = SLASH_MENU_ITEMS[slash.highlight]
+                  pickFromSlashMenu(block, field, item.type)
+                  return
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault()
+                  setSlash(null)
+                  return
+                }
+              }
               const direction = hasModifier(e)
                 ? null
                 : arrowDirection(e.key, field)
@@ -646,6 +749,19 @@ export function BlockEditor({
               }
             }}
           />
+          {menuOpen && (
+            <SlashMenu
+              id={slashMenuId}
+              highlight={slash.highlight}
+              onHighlight={(highlight) => setSlash({ ...slash, highlight })}
+              onPick={(type) => {
+                const field = fields.current.get(block.id)
+                if (field instanceof HTMLTextAreaElement) {
+                  pickFromSlashMenu(block, field, type)
+                }
+              }}
+            />
+          )}
         </div>
         {nested}
       </div>

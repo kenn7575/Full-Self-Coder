@@ -33,7 +33,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 
 ## Slash menu
 
-- [ ] Slash menu opens on `/` and lists block types
+- [x] Slash menu opens on `/` and lists block types (PR #?)
 - [ ] Filter slash menu items by typing
 
 ## Drag-and-drop blocks
