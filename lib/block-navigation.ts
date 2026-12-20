@@ -6,6 +6,35 @@ export type Direction = "previous" | "next"
 
 type Caret = { value: string; selectionStart: number; selectionEnd: number }
 
+type Modifiers = {
+  shiftKey: boolean
+  altKey: boolean
+  ctrlKey: boolean
+  metaKey: boolean
+}
+
+/** Modified arrows (selecting, word or line jumps) keep their usual meaning. */
+export function hasModifier(e: Modifiers): boolean {
+  return e.shiftKey || e.altKey || e.ctrlKey || e.metaKey
+}
+
+/**
+ * Which way an arrow key moves focus from a divider, which holds no text:
+ * Up or Left to the previous block, Down or Right to the next.
+ */
+export function dividerArrowDirection(key: string): Direction | null {
+  switch (key) {
+    case "ArrowUp":
+    case "ArrowLeft":
+      return "previous"
+    case "ArrowDown":
+    case "ArrowRight":
+      return "next"
+    default:
+      return null
+  }
+}
+
 /**
  * Whether an arrow key should move focus out of a text field, and which
  * way: Up from its first line, Down from its last, Left from its very start

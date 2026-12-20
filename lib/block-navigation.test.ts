@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import {
   arrowDirection,
   blockBeside,
+  dividerArrowDirection,
+  hasModifier,
   mergeTexts,
   splitText,
 } from "./block-navigation"
@@ -11,6 +13,44 @@ const caret = (value: string, start: number, end = start) => ({
   value,
   selectionStart: start,
   selectionEnd: end,
+})
+
+const keys = {
+  shiftKey: false,
+  altKey: false,
+  ctrlKey: false,
+  metaKey: false,
+}
+
+describe("hasModifier", () => {
+  it("is false for a plain key", () => {
+    expect(hasModifier(keys)).toBe(false)
+  })
+
+  it.each(["shiftKey", "altKey", "ctrlKey", "metaKey"] as const)(
+    "is true with %s held",
+    (modifier) => {
+      expect(hasModifier({ ...keys, [modifier]: true })).toBe(true)
+    }
+  )
+})
+
+describe("dividerArrowDirection", () => {
+  it("moves to the previous block on Up or Left", () => {
+    expect(dividerArrowDirection("ArrowUp")).toBe("previous")
+    expect(dividerArrowDirection("ArrowLeft")).toBe("previous")
+  })
+
+  it("moves to the next block on Down or Right", () => {
+    expect(dividerArrowDirection("ArrowDown")).toBe("next")
+    expect(dividerArrowDirection("ArrowRight")).toBe("next")
+  })
+
+  it("is null for any other key", () => {
+    expect(dividerArrowDirection("Enter")).toBeNull()
+    expect(dividerArrowDirection("a")).toBeNull()
+    expect(dividerArrowDirection("toString")).toBeNull()
+  })
 })
 
 describe("arrowDirection", () => {

@@ -40,6 +40,8 @@ import {
   arrowDirection,
   blockBeside,
   type Direction,
+  dividerArrowDirection,
+  hasModifier,
   mergeTexts,
   splitText,
 } from "@/lib/block-navigation"
@@ -65,27 +67,10 @@ type Slash = { blockId: string; index: number; highlight: number }
 /** Where a new block goes: after a block (or at the end), or inside one. */
 type Place = { after: string | null } | { inside: string }
 
-const DIVIDER_ARROWS: Record<string, Direction> = {
-  ArrowUp: "previous",
-  ArrowLeft: "previous",
-  ArrowDown: "next",
-  ArrowRight: "next",
-}
-
 const SAVE_DELAY_MS = 500
 
 // Block ids are globally unique, so one key covers every page.
 const OPEN_TOGGLES_KEY = "fsc:open-toggles"
-
-/** Modified arrows (selecting, word or line jumps) keep their usual meaning. */
-function hasModifier(e: {
-  shiftKey: boolean
-  altKey: boolean
-  ctrlKey: boolean
-  metaKey: boolean
-}) {
-  return e.shiftKey || e.altKey || e.ctrlKey || e.metaKey
-}
 
 const fieldClass =
   "field-sizing-content -mx-1 min-h-7 resize-none rounded-md bg-transparent px-1 py-0.5 leading-relaxed outline-none placeholder:text-muted-foreground/60 placeholder:opacity-0 focus:placeholder:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/30"
@@ -523,7 +508,7 @@ export function BlockEditor({
               e.currentTarget.focus()
             }}
             onKeyDown={(e) => {
-              const direction = DIVIDER_ARROWS[e.key]
+              const direction = dividerArrowDirection(e.key)
               if (direction && !hasModifier(e)) {
                 if (focusBeside(block.id, direction)) e.preventDefault()
               } else if (e.key === "Enter") {
