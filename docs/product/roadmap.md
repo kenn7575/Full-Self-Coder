@@ -23,17 +23,17 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 - [x] Headings (H1 to H3) (PR #24)
 - [x] Bulleted and numbered lists (PR #25)
 - [x] To-do blocks with a checkbox (PR #26)
-- [x] Toggle blocks (PR #?)
+- [x] Toggle blocks (PR #28)
 - [ ] Code blocks
-- [x] Quote blocks (PR #?)
-- [x] Callout blocks (PR #?)
-- [x] Divider blocks (PR #?)
+- [x] Quote blocks (PR #30)
+- [x] Callout blocks (PR #31)
+- [x] Divider blocks (PR #32)
 - [ ] Image blocks uploaded via signed URLs `[blocked: infra #33]`
-- [x] Keyboard navigation between blocks with arrow keys, Enter and Backspace (PR #?)
+- [x] Keyboard navigation between blocks with arrow keys, Enter and Backspace (PR #34)
 
 ## Slash menu
 
-- [x] Slash menu opens on `/` and lists block types (PR #?)
+- [x] Slash menu opens on `/` and lists block types (PR #35)
 - [ ] Filter slash menu items by typing
 
 ## Drag-and-drop blocks
