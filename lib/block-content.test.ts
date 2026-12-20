@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   BLOCK_TEXT_MAX_LENGTH,
+  childrenByParent,
   headingLevel,
   headingShortcut,
   isBlockType,
@@ -262,6 +263,30 @@ describe("listNumbers", () => {
 
   it("is empty when there are no numbered items", () => {
     expect(listNumbers([{ id: "a", type: "text" }]).size).toBe(0)
+  })
+})
+
+describe("childrenByParent", () => {
+  it("groups blocks under their parent id, keeping order, top level under null", () => {
+    const groups = childrenByParent([
+      { id: "a", parentId: null },
+      { id: "t", parentId: null },
+      { id: "t1", parentId: "t" },
+      { id: "t2", parentId: "t" },
+      { id: "b" },
+    ])
+    expect(groups.get(null)?.map((b) => b.id)).toEqual(["a", "t", "b"])
+    expect(groups.get("t")?.map((b) => b.id)).toEqual(["t1", "t2"])
+    expect(groups.get("a")).toBeUndefined()
+  })
+
+  it("puts blocks whose parent is missing at the top level", () => {
+    const groups = childrenByParent([
+      { id: "x", parentId: "gone" },
+      { id: "a", parentId: null },
+    ])
+    expect(groups.get(null)?.map((b) => b.id)).toEqual(["x", "a"])
+    expect(groups.has("gone")).toBe(false)
   })
 })
 

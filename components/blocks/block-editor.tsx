@@ -28,6 +28,7 @@ import {
   BLOCK_TEXT_MAX_LENGTH,
   type BlockSummary,
   type BlockType,
+  childrenByParent,
   insertionIndexAfter,
   isListType,
   listNumbers,
@@ -425,15 +426,7 @@ export function BlockEditor({
 
   const numbers = listNumbers(blocks)
   // Blocks grouped by parent; one whose parent is missing shows at the top.
-  const ids = new Set(blocks.map((b) => b.id))
-  const childrenOf = new Map<string | null, BlockSummary[]>()
-  for (const block of blocks) {
-    const parent =
-      block.parentId && ids.has(block.parentId) ? block.parentId : null
-    const siblings = childrenOf.get(parent) ?? []
-    siblings.push(block)
-    childrenOf.set(parent, siblings)
-  }
+  const childrenOf = childrenByParent(blocks)
 
   function renderBlock(block: BlockSummary): ReactNode {
     const look = blockLook(block.type, numbers.get(block.id))
