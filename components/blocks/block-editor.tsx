@@ -1,6 +1,5 @@
 "use client"
 
-import { ChevronRightIcon } from "lucide-react"
 import {
   type ReactNode,
   type Ref,
@@ -19,10 +18,10 @@ import {
   turnBlockIntoAction,
   updateBlockTextAction,
 } from "@/app/(app)/block-actions"
+import { BlockLeading } from "@/components/blocks/block-leading"
 import { blockLook } from "@/components/blocks/block-look"
 import { SlashMenu, slashOptionId } from "@/components/blocks/slash-menu"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { usePersistedFlags } from "@/hooks/use-persisted-flags"
 import {
   BLOCK_TEXT_MAX_LENGTH,
@@ -156,6 +155,14 @@ export function BlockEditor({
 
   const isOpen = (id: string) => openToggles[id] ?? false
 
+  /** Registers a block's field (or divider) in `fields` while it's mounted. */
+  function fieldRef(id: string) {
+    return (el: HTMLElement | null) => {
+      if (el) fields.current.set(id, el)
+      else fields.current.delete(id)
+    }
+  }
+
   function run(action: () => Promise<void>) {
     startTransition(async () => {
       try {
@@ -204,7 +211,10 @@ export function BlockEditor({
     })
   }
 
-  /** Changes a block's type, saving its current text in the same write. */
+  /**
+   * Changes a block's type, saving its current text in the same write. A
+   * divider holds no text, so writing goes on in a new block below it.
+   */
   function turnInto(id: string, type: BlockType, text: string) {
     cancelPendingSave(id)
     saved.current.set(id, text)
@@ -220,6 +230,7 @@ export function BlockEditor({
       const result = await turnBlockIntoAction(id, type, text)
       if (result.error) setError(result.error)
     })
+    if (type === "divider") addBlockAfter(id)
   }
 
   /** Ticks or unticks a to-do, showing it at once and saving it behind. */
@@ -393,8 +404,6 @@ export function BlockEditor({
     field.setSelectionRange(caret, caret)
     if (text === "") {
       turnInto(block.id, type, "")
-      // A divider holds no text, so writing goes on below it.
-      if (type === "divider") addBlockAfter(block.id)
       return
     }
     save(block.id, text)
@@ -420,49 +429,6 @@ export function BlockEditor({
     const open = isToggle && isOpen(block.id)
     const children = childrenOf.get(block.id) ?? []
     const childrenId = `block-children-${block.id}`
-
-    let leading: ReactNode = null
-    if (block.type === "to_do") {
-      leading = (
-        <span className="flex h-7 min-w-6 shrink-0 items-center justify-end pr-1.5">
-          <Checkbox
-            aria-label="Done"
-            checked={block.checked}
-            onCheckedChange={(checked) => setChecked(block.id, checked)}
-          />
-        </span>
-      )
-    } else if (isToggle) {
-      leading = (
-        <span className="flex h-7 min-w-6 shrink-0 items-center justify-end pr-1">
-          <button
-            type="button"
-            aria-label="Toggle contents"
-            aria-expanded={open}
-            aria-controls={open ? childrenId : undefined}
-            onClick={() => setToggleOpen([block.id], !open)}
-            className="flex size-5 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
-            <ChevronRightIcon
-              aria-hidden
-              className={cn(
-                "size-4 transition-transform motion-reduce:transition-none",
-                open && "rotate-90"
-              )}
-            />
-          </button>
-        </span>
-      )
-    } else if (look.marker) {
-      leading = (
-        <span
-          aria-hidden="true"
-          className="min-w-6 shrink-0 py-0.5 pr-1 text-right leading-relaxed text-muted-foreground tabular-nums select-none"
-        >
-          {look.marker}
-        </span>
-      )
-    }
 
     // A closed toggle hides what's inside; nested blocks under any other
     // kind (e.g. a toggle turned back into text) stay indented below it.
@@ -494,10 +460,7 @@ export function BlockEditor({
       return (
         <div key={block.id}>
           <div
-            ref={(el) => {
-              if (el) fields.current.set(block.id, el)
-              else fields.current.delete(block.id)
-            }}
+            ref={fieldRef(block.id)}
             role="group"
             aria-label={look.label}
             tabIndex={0}
@@ -537,12 +500,17 @@ export function BlockEditor({
     return (
       <div key={block.id}>
         <div className={cn("relative flex items-start", look.rowClassName)}>
-          {leading}
+          <BlockLeading
+            type={block.type}
+            marker={look.marker}
+            checked={block.checked}
+            onCheckedChange={(checked) => setChecked(block.id, checked)}
+            open={open}
+            onOpenChange={(next) => setToggleOpen([block.id], next)}
+            childrenId={childrenId}
+          />
           <textarea
-            ref={(el) => {
-              if (el) fields.current.set(block.id, el)
-              else fields.current.delete(block.id)
-            }}
+            ref={fieldRef(block.id)}
             aria-label={look.label}
             aria-controls={menuOpen ? slashMenuId : undefined}
             aria-activedescendant={
@@ -572,8 +540,6 @@ export function BlockEditor({
                 field.value = shortcut.text
                 field.setSelectionRange(0, 0)
                 turnInto(block.id, shortcut.type, shortcut.text)
-                // A divider holds no text, so writing goes on below it.
-                if (shortcut.type === "divider") addBlockAfter(block.id)
                 return
               }
               const caret = field.selectionStart
@@ -622,10 +588,7 @@ export function BlockEditor({
                   })
                   return
                 }
-                if (
-                  (e.key === "Enter" || e.key === "Tab") &&
-                  !hasModifier(e)
-                ) {
+                if ((e.key === "Enter" || e.key === "Tab") && !hasModifier(e)) {
                   e.preventDefault()
                   const item = SLASH_MENU_ITEMS[slash.highlight]
                   pickFromSlashMenu(block, field, item.type)
