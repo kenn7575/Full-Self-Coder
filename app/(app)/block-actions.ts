@@ -1,5 +1,6 @@
 "use server"
 
+import { isId } from "@/lib/action-input"
 import {
   type BlockSummary,
   type BlockType,
@@ -34,17 +35,11 @@ export async function createTextBlockAction(
   content = ""
 ): Promise<BlockSummary> {
   const user = await requireUser()
-  if (typeof pageId !== "string" || !pageId) throw new Error("Page not found")
-  if (
-    afterBlockId !== null &&
-    (typeof afterBlockId !== "string" || !afterBlockId)
-  ) {
+  if (!isId(pageId)) throw new Error("Page not found")
+  if (afterBlockId !== null && !isId(afterBlockId)) {
     throw new Error("Block not found")
   }
-  if (
-    insideBlockId !== null &&
-    (typeof insideBlockId !== "string" || !insideBlockId)
-  ) {
+  if (insideBlockId !== null && !isId(insideBlockId)) {
     throw new Error("Block not found")
   }
   if (!isBlockType(type)) throw new Error("Invalid block type")
@@ -70,9 +65,7 @@ export async function updateBlockTextAction(
   text: string
 ): Promise<UpdateBlockTextResult> {
   const user = await requireUser()
-  if (typeof blockId !== "string" || !blockId) {
-    throw new Error("Block not found")
-  }
+  if (!isId(blockId)) throw new Error("Block not found")
   const parsed = parseBlockText(text)
   if ("error" in parsed) return { error: parsed.error }
   const updated = await updateBlockText(user.id, blockId, parsed.text)
@@ -87,9 +80,7 @@ export async function turnBlockIntoAction(
   text: string
 ): Promise<UpdateBlockTextResult> {
   const user = await requireUser()
-  if (typeof blockId !== "string" || !blockId) {
-    throw new Error("Block not found")
-  }
+  if (!isId(blockId)) throw new Error("Block not found")
   if (!isBlockType(type)) throw new Error("Invalid block type")
   const parsed = parseBlockText(text)
   if ("error" in parsed) return { error: parsed.error }
@@ -101,9 +92,7 @@ export async function turnBlockIntoAction(
 /** Ticks or unticks a to-do block. */
 export async function setBlockCheckedAction(blockId: string, checked: boolean) {
   const user = await requireUser()
-  if (typeof blockId !== "string" || !blockId) {
-    throw new Error("Block not found")
-  }
+  if (!isId(blockId)) throw new Error("Block not found")
   if (typeof checked !== "boolean") throw new Error("Invalid checked state")
   const updated = await setBlockChecked(user.id, blockId, checked)
   if (!updated) throw new Error("Block not found")
@@ -112,9 +101,7 @@ export async function setBlockCheckedAction(blockId: string, checked: boolean) {
 /** Deletes a block. */
 export async function deleteBlockAction(blockId: string) {
   const user = await requireUser()
-  if (typeof blockId !== "string" || !blockId) {
-    throw new Error("Block not found")
-  }
+  if (!isId(blockId)) throw new Error("Block not found")
   const deleted = await deleteBlock(user.id, blockId)
   if (!deleted) throw new Error("Block not found")
 }

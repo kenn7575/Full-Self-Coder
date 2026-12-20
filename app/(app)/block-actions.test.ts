@@ -293,3 +293,45 @@ describe("deleteBlockAction", () => {
     await expect(deleteBlockAction("b1")).rejects.toThrow("Block not found")
   })
 })
+
+describe("bad block ids", () => {
+  const badIds = ["", 7 as unknown as string]
+
+  it.each(badIds)(
+    "are rejected by every block action without touching the database (%o)",
+    async (id) => {
+      await expect(updateBlockTextAction(id, "Hi")).rejects.toThrow(
+        "Block not found"
+      )
+      await expect(turnBlockIntoAction(id, "text", "Hi")).rejects.toThrow(
+        "Block not found"
+      )
+      await expect(setBlockCheckedAction(id, true)).rejects.toThrow(
+        "Block not found"
+      )
+      await expect(deleteBlockAction(id)).rejects.toThrow("Block not found")
+      await expect(
+        createTextBlockAction("p1", null, "text", id)
+      ).rejects.toThrow("Block not found")
+      expect(updateBlockText).not.toHaveBeenCalled()
+      expect(turnBlockInto).not.toHaveBeenCalled()
+      expect(setBlockChecked).not.toHaveBeenCalled()
+      expect(deleteBlock).not.toHaveBeenCalled()
+      expect(createTextBlock).not.toHaveBeenCalled()
+    }
+  )
+
+  it("lets a null after-block through as the end of the page", async () => {
+    createTextBlock.mockResolvedValue({ id: "b9" })
+
+    await createTextBlockAction("p1", null)
+    expect(createTextBlock).toHaveBeenCalledWith(
+      "u1",
+      "p1",
+      null,
+      "text",
+      null,
+      ""
+    )
+  })
+})
