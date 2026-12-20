@@ -128,11 +128,12 @@ export function listNumbers(
 }
 
 /**
- * Blocks in reading order: each block is followed by its children (and
- * theirs), siblings keep their given order. Input must already be sorted by
- * position. A block whose parent isn't in the list stays at the top level.
+ * Blocks grouped by parent id, each group in the given order. Top-level
+ * blocks, and any whose parent isn't in the list, are under null.
  */
-export function treeOrder<T extends TreeBlock>(blocks: readonly T[]): T[] {
+export function childrenByParent<T extends TreeBlock>(
+  blocks: readonly T[]
+): Map<string | null, T[]> {
   const ids = new Set(blocks.map((b) => b.id))
   const children = new Map<string | null, T[]>()
   for (const block of blocks) {
@@ -142,6 +143,16 @@ export function treeOrder<T extends TreeBlock>(blocks: readonly T[]): T[] {
     siblings.push(block)
     children.set(parent, siblings)
   }
+  return children
+}
+
+/**
+ * Blocks in reading order: each block is followed by its children (and
+ * theirs), siblings keep their given order. Input must already be sorted by
+ * position. A block whose parent isn't in the list stays at the top level.
+ */
+export function treeOrder<T extends TreeBlock>(blocks: readonly T[]): T[] {
+  const children = childrenByParent(blocks)
   const ordered: T[] = []
   const visit = (parent: string | null) => {
     for (const block of children.get(parent) ?? []) {

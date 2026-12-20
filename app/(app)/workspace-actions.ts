@@ -3,6 +3,7 @@
 import { refresh } from "next/cache"
 import { redirect } from "next/navigation"
 
+import { isId } from "@/lib/action-input"
 import { requireUser } from "@/lib/session"
 import {
   createWorkspace,
@@ -16,9 +17,7 @@ import {
  */
 export async function switchWorkspaceAction(workspaceId: string) {
   const user = await requireUser()
-  if (typeof workspaceId !== "string" || !workspaceId) {
-    throw new Error("Workspace not found")
-  }
+  if (!isId(workspaceId)) throw new Error("Workspace not found")
   const switched = await switchWorkspace(user.id, workspaceId)
   if (!switched) throw new Error("Workspace not found")
   refresh()

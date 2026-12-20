@@ -3,6 +3,7 @@
 import { refresh } from "next/cache"
 import { redirect } from "next/navigation"
 
+import { isId } from "@/lib/action-input"
 import { parsePageTitle } from "@/lib/page-title"
 import {
   createPage,
@@ -31,9 +32,7 @@ export async function createPageAction() {
 /** Creates an untitled sub-page under a page the user can see and opens it. */
 export async function createSubPageAction(parentId: string) {
   const user = await requireUser()
-  if (typeof parentId !== "string" || !parentId) {
-    throw new Error("Page not found")
-  }
+  if (!isId(parentId)) throw new Error("Page not found")
   const page = await createSubPage(user.id, parentId)
   if (!page) throw new Error("Page not found")
   // Refresh the shared layout so the sidebar page tree nests the new page.
@@ -52,7 +51,7 @@ export async function renamePageAction(
   title: string
 ): Promise<RenamePageResult> {
   const user = await requireUser()
-  if (typeof pageId !== "string" || !pageId) throw new Error("Page not found")
+  if (!isId(pageId)) throw new Error("Page not found")
   const parsed = parsePageTitle(title)
   if ("error" in parsed) return { error: parsed.error }
   const renamed = await renamePage(user.id, pageId, parsed.title)
@@ -72,8 +71,8 @@ export async function movePageAction(
   parentId: string | null
 ): Promise<MovePageActionResult> {
   const user = await requireUser()
-  if (typeof pageId !== "string" || !pageId) throw new Error("Page not found")
-  if (parentId !== null && (typeof parentId !== "string" || !parentId)) {
+  if (!isId(pageId)) throw new Error("Page not found")
+  if (parentId !== null && !isId(parentId)) {
     throw new Error("Page not found")
   }
   const result = await movePage(user.id, pageId, parentId)
@@ -89,7 +88,7 @@ export async function movePageAction(
 /** Deletes a page the user can see and returns to the dashboard. */
 export async function deletePageAction(pageId: string) {
   const user = await requireUser()
-  if (typeof pageId !== "string" || !pageId) throw new Error("Page not found")
+  if (!isId(pageId)) throw new Error("Page not found")
   const deleted = await deletePage(user.id, pageId)
   if (!deleted) throw new Error("Page not found")
   // Refresh the shared layout so the sidebar page tree drops the page.
