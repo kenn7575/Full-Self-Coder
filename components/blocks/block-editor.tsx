@@ -45,11 +45,11 @@ import {
   splitText,
 } from "@/lib/block-navigation"
 import {
+  filterSlashMenuItems,
   moveHighlight,
   removeSlash,
-  SLASH_MENU_ITEMS,
   slashJustTyped,
-  slashMenuStillOpen,
+  slashQuery,
 } from "@/lib/slash-menu"
 import { cn } from "@/lib/utils"
 
@@ -60,8 +60,16 @@ export type BlockEditorHandle = {
 
 type Focus = { id: string; caret: "start" | "end" | number }
 
-/** The open slash menu: which block, where its slash is, what's highlighted. */
-type Slash = { blockId: string; index: number; highlight: number }
+/**
+ * The open slash menu: which block, where its slash is, what was typed
+ * after it to filter the list, and which match is highlighted.
+ */
+type Slash = {
+  blockId: string
+  index: number
+  query: string
+  highlight: number
+}
 
 /** Where a new block goes: after a block (or at the end), or inside one. */
 type Place = { after: string | null } | { inside: string }
@@ -95,9 +103,10 @@ const fieldClass =
  * its last, Left from its very start and Right from its very end. Enter in
  * the middle of text splits the block there, and Backspace at the start of
  * a text block joins it onto the end of the block above. "/" at the start of
- * a word opens the slash menu of block types (arrows move, Enter or Tab
- * picks, Escape closes): an empty block turns into the pick, otherwise the
- * pick is added below.
+ * a word opens the slash menu of block types; typing after the slash filters
+ * it (arrows move, Enter or Tab picks, Escape closes): the slash and what
+ * was typed go, then an empty block turns into the pick, otherwise the pick
+ * is added below.
  */
 export function BlockEditor({
   pageId,
@@ -398,7 +407,11 @@ export function BlockEditor({
     type: BlockType
   ) {
     if (!slash) return
-    const { text, caret } = removeSlash(field.value, slash.index)
+    const { text, caret } = removeSlash(
+      field.value,
+      slash.index,
+      slash.index + 1 + slash.query.length
+    )
     setSlash(null)
     field.value = text
     field.setSelectionRange(caret, caret)
@@ -497,6 +510,7 @@ export function BlockEditor({
     // just empty), so turning a block into a list item, to-do or toggle
     // doesn't remount its field and lose the text and caret.
     const menuOpen = slash?.blockId === block.id
+    const menuItems = menuOpen ? filterSlashMenuItems(slash.query) : []
     return (
       <div key={block.id}>
         <div className={cn("relative flex items-start", look.rowClassName)}>
@@ -514,7 +528,9 @@ export function BlockEditor({
             aria-label={look.label}
             aria-controls={menuOpen ? slashMenuId : undefined}
             aria-activedescendant={
-              menuOpen ? slashOptionId(slashMenuId, slash.highlight) : undefined
+              menuOpen && menuItems.length > 0
+                ? slashOptionId(slashMenuId, slash.highlight)
+                : undefined
             }
             defaultValue={block.content}
             maxLength={BLOCK_TEXT_MAX_LENGTH}
@@ -544,13 +560,21 @@ export function BlockEditor({
               }
               const caret = field.selectionStart
               if (menuOpen) {
-                if (!slashMenuStillOpen(field.value, slash.index, caret)) {
-                  setSlash(null)
+                const query = slashQuery(field.value, slash.index, caret)
+                if (query === null) setSlash(null)
+                else if (query !== slash.query) {
+                  // A new filter highlights its first match.
+                  setSlash({ ...slash, query, highlight: 0 })
                 }
               } else {
                 const index = slashJustTyped(field.value, caret)
                 if (index !== null) {
-                  setSlash({ blockId: block.id, index, highlight: 0 })
+                  setSlash({
+                    blockId: block.id,
+                    index,
+                    query: "",
+                    highlight: 0,
+                  })
                 }
               }
               scheduleSave(block.id, field.value)
@@ -560,11 +584,8 @@ export function BlockEditor({
               const field = e.currentTarget
               if (
                 menuOpen &&
-                !slashMenuStillOpen(
-                  field.value,
-                  slash.index,
-                  field.selectionStart
-                )
+                slashQuery(field.value, slash.index, field.selectionStart) ===
+                  null
               ) {
                 setSlash(null)
               }
@@ -578,8 +599,11 @@ export function BlockEditor({
               const field = e.currentTarget
               if (menuOpen) {
                 // The open slash menu takes the keys that drive it.
-                const count = SLASH_MENU_ITEMS.length
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                const count = menuItems.length
+                if (
+                  count > 0 &&
+                  (e.key === "ArrowDown" || e.key === "ArrowUp")
+                ) {
                   e.preventDefault()
                   const delta = e.key === "ArrowDown" ? 1 : -1
                   setSlash({
@@ -589,10 +613,14 @@ export function BlockEditor({
                   return
                 }
                 if ((e.key === "Enter" || e.key === "Tab") && !hasModifier(e)) {
-                  e.preventDefault()
-                  const item = SLASH_MENU_ITEMS[slash.highlight]
-                  pickFromSlashMenu(block, field, item.type)
-                  return
+                  const item = menuItems[slash.highlight]
+                  if (item) {
+                    e.preventDefault()
+                    pickFromSlashMenu(block, field, item.type)
+                    return
+                  }
+                  // Nothing matches: close the menu and let the key through.
+                  setSlash(null)
                 }
                 if (e.key === "Escape") {
                   e.preventDefault()
@@ -693,6 +721,7 @@ export function BlockEditor({
           {menuOpen && (
             <SlashMenu
               id={slashMenuId}
+              items={menuItems}
               highlight={slash.highlight}
               onHighlight={(highlight) => setSlash({ ...slash, highlight })}
               onPick={(type) => {

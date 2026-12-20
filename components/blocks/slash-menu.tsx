@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react"
 
 import type { BlockType } from "@/lib/block-content"
-import { SLASH_MENU_ITEMS } from "@/lib/slash-menu"
+import type { SlashMenuItem } from "@/lib/slash-menu"
 import { cn } from "@/lib/utils"
 
 /** The id of the option at `index` in the menu with id `menuId`. */
@@ -14,15 +14,18 @@ export function slashOptionId(menuId: string, index: number) {
 /**
  * The block-type list the slash menu shows under a block. Focus stays in
  * the block's text field (it points here with aria-activedescendant), so
- * the field handles the keys; options are picked by click too.
+ * the field handles the keys; options are picked by click too. `items` is
+ * the list filtered by what was typed after the slash.
  */
 export function SlashMenu({
   id,
+  items,
   highlight,
   onHighlight,
   onPick,
 }: {
   id: string
+  items: readonly SlashMenuItem[]
   highlight: number
   onHighlight: (index: number) => void
   onPick: (type: BlockType) => void
@@ -43,13 +46,19 @@ export function SlashMenu({
       aria-label="Turn into"
       className="absolute top-full left-0 z-50 mt-1 flex max-h-80 w-72 flex-col overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
     >
-      <p
-        aria-hidden="true"
-        className="px-2 py-1 text-xs font-medium text-muted-foreground"
-      >
-        Basic blocks
-      </p>
-      {SLASH_MENU_ITEMS.map((item, index) => (
+      {items.length === 0 ? (
+        <p role="status" className="px-2 py-1.5 text-sm text-muted-foreground">
+          No results
+        </p>
+      ) : (
+        <p
+          aria-hidden="true"
+          className="px-2 py-1 text-xs font-medium text-muted-foreground"
+        >
+          Basic blocks
+        </p>
+      )}
+      {items.map((item, index) => (
         <div
           key={item.type}
           id={slashOptionId(id, index)}
