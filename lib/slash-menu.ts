@@ -8,6 +8,8 @@ export type SlashMenuItem = {
   description: string
   /** The markdown shortcut that does the same, shown as a hint. */
   shortcut: string
+  /** Other words that find it when filtering, e.g. "h1" or "todo". */
+  keywords: readonly string[]
 }
 
 /** What the slash menu offers, in the order it lists them. */
@@ -17,66 +19,77 @@ export const SLASH_MENU_ITEMS: readonly SlashMenuItem[] = [
     label: "Text",
     description: "Plain writing.",
     shortcut: "",
+    keywords: ["plain", "paragraph"],
   },
   {
     type: "heading_1",
     label: "Heading 1",
     description: "Big section heading.",
     shortcut: "#",
+    keywords: ["h1", "title"],
   },
   {
     type: "heading_2",
     label: "Heading 2",
     description: "Medium section heading.",
     shortcut: "##",
+    keywords: ["h2", "subtitle"],
   },
   {
     type: "heading_3",
     label: "Heading 3",
     description: "Small section heading.",
     shortcut: "###",
+    keywords: ["h3", "subheading"],
   },
   {
     type: "bulleted_list",
     label: "Bulleted list",
     description: "A simple bulleted list.",
     shortcut: "-",
+    keywords: ["ul", "bullet", "unordered"],
   },
   {
     type: "numbered_list",
     label: "Numbered list",
     description: "A list with numbering.",
     shortcut: "1.",
+    keywords: ["ol", "ordered", "number"],
   },
   {
     type: "to_do",
     label: "To-do list",
     description: "Track tasks with a checkbox.",
     shortcut: "[]",
+    keywords: ["todo", "task", "checkbox"],
   },
   {
     type: "toggle",
     label: "Toggle",
     description: "Show or hide what's inside.",
     shortcut: ">",
+    keywords: ["collapse", "expand", "details"],
   },
   {
     type: "quote",
     label: "Quote",
     description: "Capture a quote.",
     shortcut: '"',
+    keywords: ["blockquote", "citation"],
   },
   {
     type: "callout",
     label: "Callout",
     description: "Make writing stand out.",
     shortcut: "!",
+    keywords: ["note", "tip", "info"],
   },
   {
     type: "divider",
     label: "Divider",
     description: "Visually divide blocks.",
     shortcut: "---",
+    keywords: ["hr", "line", "separator"],
   },
 ]
 
@@ -92,27 +105,77 @@ export function slashJustTyped(value: string, caret: number): number | null {
   return index
 }
 
+/** Lowercase words, split on anything that isn't a letter or digit. */
+function words(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+}
+
+/** Lowercase, with spaces and punctuation gone: "To-do list" → "todolist". */
+function compact(text: string): string {
+  return words(text).join("")
+}
+
 /**
- * Whether a menu opened by the slash at `slashIndex` stays open after an
- * edit: the slash is still there and the caret sits right after it.
- * Anything else (deleting the slash, moving away, typing more) closes it.
+ * The items matching what was typed after the slash, ignoring case, spaces
+ * and punctuation. An item matches when the query starts its label, one of
+ * the label's words or one of its keywords. Items whose label starts with
+ * the query come first; otherwise the menu order is kept.
  */
-export function slashMenuStillOpen(
+export function filterSlashMenuItems(query: string): SlashMenuItem[] {
+  const q = compact(query)
+  if (q === "") return [...SLASH_MENU_ITEMS]
+  const ranked: { item: SlashMenuItem; rank: number }[] = []
+  for (const item of SLASH_MENU_ITEMS) {
+    if (compact(item.label).startsWith(q)) {
+      ranked.push({ item, rank: 0 })
+      continue
+    }
+    const candidates = [...words(item.label), ...item.keywords.map(compact)]
+    if (candidates.some((word) => word.startsWith(q))) {
+      ranked.push({ item, rank: 1 })
+    }
+  }
+  // Array.prototype.sort is stable, so ties keep the menu order.
+  return ranked.sort((a, b) => a.rank - b.rank).map(({ item }) => item)
+}
+
+/**
+ * What was typed after the slash at `slashIndex` that opened the menu (""
+ * right after the slash), or null when the menu should close: the slash is
+ * gone, the caret moved before it, the query starts with a space or holds a
+ * line break, or a space was typed after a query that matches nothing (it
+ * reads as prose, like "/xyz ").
+ */
+export function slashQuery(
   value: string,
   slashIndex: number,
   caret: number
-): boolean {
-  return value[slashIndex] === "/" && caret === slashIndex + 1
+): string | null {
+  if (value[slashIndex] !== "/" || caret <= slashIndex) return null
+  const query = value.slice(slashIndex + 1, caret)
+  if (/^\s/.test(query) || /[\r\n]/.test(query)) return null
+  if (/\s$/.test(query) && filterSlashMenuItems(query).length === 0) {
+    return null
+  }
+  return query
 }
 
-/** The text without the slash at `slashIndex`, and where the caret goes. */
+/**
+ * The text without the slash at `slashIndex` and whatever was typed after
+ * it up to `end` (the caret), and where the caret goes.
+ */
 export function removeSlash(
   value: string,
-  slashIndex: number
+  slashIndex: number,
+  end: number = slashIndex + 1
 ): { text: string; caret: number } {
   if (value[slashIndex] !== "/") return { text: value, caret: slashIndex }
   return {
-    text: value.slice(0, slashIndex) + value.slice(slashIndex + 1),
+    text:
+      value.slice(0, slashIndex) + value.slice(Math.max(end, slashIndex + 1)),
     caret: slashIndex,
   }
 }
