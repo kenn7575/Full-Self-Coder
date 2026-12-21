@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  type DragEvent,
   type ReactNode,
   type Ref,
   useEffect,
@@ -14,10 +15,15 @@ import {
 import {
   createTextBlockAction,
   deleteBlockAction,
+  moveBlockAction,
   setBlockCheckedAction,
   turnBlockIntoAction,
   updateBlockTextAction,
 } from "@/app/(app)/block-actions"
+import {
+  BLOCK_DRAG_TYPE,
+  BlockDragHandle,
+} from "@/components/blocks/block-drag-handle"
 import { BlockLeading } from "@/components/blocks/block-leading"
 import { blockLook } from "@/components/blocks/block-look"
 import { SlashMenu, slashOptionId } from "@/components/blocks/slash-menu"
@@ -35,6 +41,11 @@ import {
   nextBlockType,
   visibleBlocks,
 } from "@/lib/block-content"
+import {
+  type DropPlacement,
+  moveBlockInList,
+  wouldMoveInsideItself,
+} from "@/lib/block-move"
 import {
   arrowDirection,
   blockBeside,
@@ -74,6 +85,12 @@ type Slash = {
 /** Where a new block goes: after a block (or at the end), or inside one. */
 type Place = { after: string | null } | { inside: string }
 
+/** The block being dragged, and where it would land if dropped now. */
+type Drag = {
+  id: string
+  over: { id: string; placement: DropPlacement } | null
+}
+
 const SAVE_DELAY_MS = 500
 
 // Block ids are globally unique, so one key covers every page.
@@ -106,7 +123,9 @@ const fieldClass =
  * a word opens the slash menu of block types; typing after the slash filters
  * it (arrows move, Enter or Tab picks, Escape closes): the slash and what
  * was typed go, then an empty block turns into the pick, otherwise the pick
- * is added below.
+ * is added below. Dragging the grip left of a block moves it (with what's
+ * nested in it) above or below the block it's dropped on, at that block's
+ * nesting level.
  */
 export function BlockEditor({
   pageId,
@@ -121,6 +140,7 @@ export function BlockEditor({
   const [blocks, setBlocks] = useState(initialBlocks)
   const [focus, setFocus] = useState<Focus | null>(null)
   const [slash, setSlash] = useState<Slash | null>(null)
+  const [drag, setDrag] = useState<Drag | null>(null)
   const slashMenuId = useId()
   const [error, setError] = useState<string>()
   const [isPending, startTransition] = useTransition()
@@ -423,6 +443,82 @@ export function BlockEditor({
     addBlockAfter(block.id, type)
   }
 
+  /**
+   * Moves block `id` (and what's nested in it) before or after `targetId`,
+   * showing it at once and saving it behind. Moving into another toggle
+   * remounts its fields from state, so typed text is kept there first.
+   */
+  function moveBlock(id: string, targetId: string, placement: DropPlacement) {
+    if (!moveBlockInList(blocks, id, targetId, placement)) return
+    for (const [pendingId, { text }] of pending.current) {
+      rememberText(pendingId, text)
+    }
+    setBlocks(
+      (current) => moveBlockInList(current, id, targetId, placement) ?? current
+    )
+    run(() => moveBlockAction(id, targetId, placement))
+  }
+
+  /**
+   * Drop-target handlers for a block's row: the top half drops the dragged
+   * block above it, the bottom half below it. A block can't go inside
+   * itself, so its own rows don't accept the drop.
+   */
+  function dropTarget(targetId: string) {
+    const placementAt = (e: DragEvent<HTMLElement>): DropPlacement => {
+      const rect = e.currentTarget.getBoundingClientRect()
+      return e.clientY < rect.top + rect.height / 2 ? "before" : "after"
+    }
+    const accepts = (e: DragEvent<HTMLElement>) =>
+      drag !== null &&
+      e.dataTransfer.types.includes(BLOCK_DRAG_TYPE) &&
+      !wouldMoveInsideItself(blocks, drag.id, targetId)
+    return {
+      onDragOver(e: DragEvent<HTMLElement>) {
+        if (!drag || !accepts(e)) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = "move"
+        const placement = placementAt(e)
+        if (drag.over?.id !== targetId || drag.over.placement !== placement) {
+          setDrag({ ...drag, over: { id: targetId, placement } })
+        }
+      },
+      onDrop(e: DragEvent<HTMLElement>) {
+        if (!drag || !accepts(e)) return
+        e.preventDefault()
+        setDrag(null)
+        moveBlock(drag.id, targetId, placementAt(e))
+      },
+    }
+  }
+
+  function dragHandle(id: string) {
+    return (
+      <BlockDragHandle
+        blockId={id}
+        onDragStart={() => {
+          setSlash(null)
+          setDrag({ id, over: null })
+        }}
+        onDragEnd={() => setDrag(null)}
+      />
+    )
+  }
+
+  /** The line showing where the dragged block would land. */
+  function dropIndicator(id: string) {
+    if (drag?.over?.id !== id) return null
+    return (
+      <div
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-primary/70",
+          drag.over.placement === "before" ? "-top-[3px]" : "-bottom-[3px]"
+        )}
+      />
+    )
+  }
+
   useImperativeHandle(ref, () => ({
     startWriting() {
       const first = blocks[0]
@@ -467,39 +563,56 @@ export function BlockEditor({
       </div>
     )
 
+    // The whole block, with what's nested in it: dragged as one, and the
+    // drop line sits above or below all of it.
+    const blockProps = {
+      "data-block": "",
+      className: cn("relative", drag?.id === block.id && "opacity-40"),
+    }
+    // The block's own row (not its nested blocks): hovering shows the drag
+    // handle, and it's where another block can be dropped.
+    const rowProps = {
+      "data-block-row": "",
+      ...dropTarget(block.id),
+    }
+
     if (block.type === "divider") {
       // No text to type, so the divider itself takes focus: Enter adds a
       // text block below it, Backspace or Delete removes it.
       return (
-        <div key={block.id}>
-          <div
-            ref={fieldRef(block.id)}
-            role="group"
-            aria-label={look.label}
-            tabIndex={0}
-            className="-mx-1 flex h-7 cursor-default items-center rounded-md px-1 outline-none focus:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/30"
-            onMouseDown={(e) => {
-              // Focus without the browser's default handling on a div.
-              e.preventDefault()
-              e.currentTarget.focus()
-            }}
-            onKeyDown={(e) => {
-              const direction = dividerArrowDirection(e.key)
-              if (direction && !hasModifier(e)) {
-                if (focusBeside(block.id, direction)) e.preventDefault()
-              } else if (e.key === "Enter") {
+        <div key={block.id} {...blockProps}>
+          {dropIndicator(block.id)}
+          <div {...rowProps} className="group/row relative">
+            {dragHandle(block.id)}
+            <div
+              ref={fieldRef(block.id)}
+              role="group"
+              aria-label={look.label}
+              tabIndex={0}
+              className="-mx-1 flex h-7 cursor-default items-center rounded-md px-1 outline-none focus:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/30"
+              onMouseDown={(e) => {
+                // Focus without the browser's default handling on a div.
                 e.preventDefault()
-                addBlockAfter(block.id)
-              } else if (
-                (e.key === "Backspace" || e.key === "Delete") &&
-                children.length === 0
-              ) {
-                e.preventDefault()
-                removeBlock(block.id)
-              }
-            }}
-          >
-            <hr className="w-full border-border" />
+                e.currentTarget.focus()
+              }}
+              onKeyDown={(e) => {
+                const direction = dividerArrowDirection(e.key)
+                if (direction && !hasModifier(e)) {
+                  if (focusBeside(block.id, direction)) e.preventDefault()
+                } else if (e.key === "Enter") {
+                  e.preventDefault()
+                  addBlockAfter(block.id)
+                } else if (
+                  (e.key === "Backspace" || e.key === "Delete") &&
+                  children.length === 0
+                ) {
+                  e.preventDefault()
+                  removeBlock(block.id)
+                }
+              }}
+            >
+              <hr className="w-full border-border" />
+            </div>
           </div>
           {nested}
         </div>
@@ -512,8 +625,16 @@ export function BlockEditor({
     const menuOpen = slash?.blockId === block.id
     const menuItems = menuOpen ? filterSlashMenuItems(slash.query) : []
     return (
-      <div key={block.id}>
-        <div className={cn("relative flex items-start", look.rowClassName)}>
+      <div key={block.id} {...blockProps}>
+        {dropIndicator(block.id)}
+        <div
+          {...rowProps}
+          className={cn(
+            "group/row relative flex items-start",
+            look.rowClassName
+          )}
+        >
+          {dragHandle(block.id)}
           <BlockLeading
             type={block.type}
             marker={look.marker}
@@ -743,6 +864,12 @@ export function BlockEditor({
       aria-label="Page content"
       aria-busy={isPending}
       className="flex flex-col gap-1"
+      onDragLeave={(e) => {
+        // Off the blocks altogether: no drop line, nothing would move.
+        if (drag?.over && !e.currentTarget.contains(e.relatedTarget as Node)) {
+          setDrag({ ...drag, over: null })
+        }
+      }}
     >
       {(childrenOf.get(null) ?? []).map(renderBlock)}
       {blocks.length === 0 && (

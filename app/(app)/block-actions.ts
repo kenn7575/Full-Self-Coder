@@ -7,9 +7,11 @@ import {
   isBlockType,
   parseBlockText,
 } from "@/lib/block-content"
+import { type DropPlacement, isDropPlacement } from "@/lib/block-move"
 import {
   createTextBlock,
   deleteBlock,
+  moveBlock,
   setBlockChecked,
   turnBlockInto,
   updateBlockText,
@@ -96,6 +98,22 @@ export async function setBlockCheckedAction(blockId: string, checked: boolean) {
   if (typeof checked !== "boolean") throw new Error("Invalid checked state")
   const updated = await setBlockChecked(user.id, blockId, checked)
   if (!updated) throw new Error("Block not found")
+}
+
+/**
+ * Moves a block (with what's nested in it) directly before or after another
+ * block on its page, at that block's nesting level.
+ */
+export async function moveBlockAction(
+  blockId: string,
+  targetId: string,
+  placement: DropPlacement
+) {
+  const user = await requireUser()
+  if (!isId(blockId) || !isId(targetId)) throw new Error("Block not found")
+  if (!isDropPlacement(placement)) throw new Error("Invalid placement")
+  const moved = await moveBlock(user.id, blockId, targetId, placement)
+  if (!moved) throw new Error("Block not found")
 }
 
 /** Deletes a block. */

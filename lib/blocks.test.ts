@@ -4,6 +4,7 @@ const blockCreate = vi.fn()
 const blockFindMany = vi.fn()
 const blockUpdateMany = vi.fn()
 const blockDeleteMany = vi.fn()
+const blockFindFirst = vi.fn()
 const pageFindFirst = vi.fn()
 
 vi.mock("@/lib/prisma", () => ({
@@ -13,6 +14,7 @@ vi.mock("@/lib/prisma", () => ({
       findMany: (...args: unknown[]) => blockFindMany(...args),
       updateMany: (...args: unknown[]) => blockUpdateMany(...args),
       deleteMany: (...args: unknown[]) => blockDeleteMany(...args),
+      findFirst: (...args: unknown[]) => blockFindFirst(...args),
     },
     page: {
       findFirst: (...args: unknown[]) => pageFindFirst(...args),
@@ -24,6 +26,7 @@ import {
   createTextBlock,
   deleteBlock,
   listBlocksForPage,
+  moveBlock,
   setBlockChecked,
   turnBlockInto,
   updateBlockText,
@@ -38,6 +41,7 @@ beforeEach(() => {
   blockFindMany.mockReset()
   blockUpdateMany.mockReset()
   blockDeleteMany.mockReset()
+  blockFindFirst.mockReset()
   pageFindFirst.mockReset()
 })
 
@@ -339,5 +343,65 @@ describe("deleteBlock", () => {
     blockDeleteMany.mockResolvedValue({ count: 0 })
 
     await expect(deleteBlock("u1", "b1")).resolves.toBe(false)
+  })
+})
+
+describe("moveBlock", () => {
+  const stored = [
+    { id: "a", parentId: null, position: 1 },
+    { id: "c", parentId: "t", position: 1 },
+    { id: "t", parentId: null, position: 2 },
+    { id: "b", parentId: null, position: 3 },
+  ]
+
+  it("moves a visible block next to the target, at its level", async () => {
+    blockFindFirst.mockResolvedValue({ pageId: "p1" })
+    blockFindMany.mockResolvedValue(stored)
+    blockUpdateMany.mockResolvedValue({ count: 1 })
+
+    await expect(moveBlock("u1", "b", "t", "before")).resolves.toBe(true)
+    expect(blockFindFirst).toHaveBeenCalledWith({
+      where: { id: "b", ...blockVisible },
+      select: { pageId: true },
+    })
+    expect(blockFindMany).toHaveBeenCalledWith({
+      where: { pageId: "p1" },
+      select: { id: true, position: true, parentId: true },
+      orderBy: blockOrder,
+    })
+    expect(blockUpdateMany).toHaveBeenCalledWith({
+      where: { id: "b", pageId: "p1" },
+      data: { parentId: null, position: 1.5 },
+    })
+  })
+
+  it("moves a block into a toggle when dropped next to its child", async () => {
+    blockFindFirst.mockResolvedValue({ pageId: "p1" })
+    blockFindMany.mockResolvedValue(stored)
+    blockUpdateMany.mockResolvedValue({ count: 1 })
+
+    await moveBlock("u1", "b", "c", "after")
+    expect(blockUpdateMany.mock.calls[0][0].data).toEqual({
+      parentId: "t",
+      position: 2,
+    })
+  })
+
+  it("returns false when the block isn't visible", async () => {
+    blockFindFirst.mockResolvedValue(null)
+
+    await expect(moveBlock("u1", "b", "t", "before")).resolves.toBe(false)
+    expect(blockUpdateMany).not.toHaveBeenCalled()
+  })
+
+  it("returns false for a target on another page or inside the block", async () => {
+    blockFindFirst.mockResolvedValue({ pageId: "p1" })
+    blockFindMany.mockResolvedValue(stored)
+
+    await expect(moveBlock("u1", "b", "elsewhere", "after")).resolves.toBe(
+      false
+    )
+    await expect(moveBlock("u1", "t", "c", "after")).resolves.toBe(false)
+    expect(blockUpdateMany).not.toHaveBeenCalled()
   })
 })

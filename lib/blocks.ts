@@ -5,6 +5,7 @@ import {
   type BlockType,
   treeOrder,
 } from "@/lib/block-content"
+import { type DropPlacement, movedBlockPlace } from "@/lib/block-move"
 import { positionBetween } from "@/lib/block-position"
 import { pageVisibleTo } from "@/lib/pages"
 import { prisma } from "@/lib/prisma"
@@ -137,6 +138,37 @@ export async function setBlockChecked(
   const { count } = await prisma.block.updateMany({
     where: { id: blockId, type: "to_do", page: pageVisibleTo(userId) },
     data: { checked },
+  })
+  return count > 0
+}
+
+/**
+ * Moves a visible block (and everything nested in it) directly before or
+ * after `targetId` on the same page, at the target's nesting level.
+ * Returns false (and moves nothing) if the block isn't visible, the target
+ * isn't on its page, or the target is the block or inside it.
+ */
+export async function moveBlock(
+  userId: string,
+  blockId: string,
+  targetId: string,
+  placement: DropPlacement
+): Promise<boolean> {
+  const block = await prisma.block.findFirst({
+    where: { id: blockId, page: pageVisibleTo(userId) },
+    select: { pageId: true },
+  })
+  if (!block) return false
+  const blocks = await prisma.block.findMany({
+    where: { pageId: block.pageId },
+    select: { id: true, position: true, parentId: true },
+    orderBy: blockOrder,
+  })
+  const place = movedBlockPlace(blocks, blockId, targetId, placement)
+  if (!place) return false
+  const { count } = await prisma.block.updateMany({
+    where: { id: blockId, pageId: block.pageId },
+    data: place,
   })
   return count > 0
 }
