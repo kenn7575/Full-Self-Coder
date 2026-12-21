@@ -38,7 +38,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 
 ## Drag-and-drop blocks
 
-- [ ] Drag handle to reorder blocks within a page
+- [x] Drag handle to reorder blocks within a page (PR #?)
 - [ ] Keyboard shortcut to move a block up or down
 
 ## Rich text

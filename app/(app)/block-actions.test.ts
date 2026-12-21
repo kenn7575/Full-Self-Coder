@@ -6,6 +6,7 @@ const updateBlockText = vi.fn()
 const deleteBlock = vi.fn()
 const turnBlockInto = vi.fn()
 const setBlockChecked = vi.fn()
+const moveBlock = vi.fn()
 
 vi.mock("@/lib/session", () => ({
   requireUser: (...args: unknown[]) => requireUser(...args),
@@ -17,6 +18,7 @@ vi.mock("@/lib/blocks", () => ({
   deleteBlock: (...args: unknown[]) => deleteBlock(...args),
   turnBlockInto: (...args: unknown[]) => turnBlockInto(...args),
   setBlockChecked: (...args: unknown[]) => setBlockChecked(...args),
+  moveBlock: (...args: unknown[]) => moveBlock(...args),
 }))
 
 import { BLOCK_TEXT_MAX_LENGTH } from "@/lib/block-content"
@@ -24,6 +26,7 @@ import { BLOCK_TEXT_MAX_LENGTH } from "@/lib/block-content"
 import {
   createTextBlockAction,
   deleteBlockAction,
+  moveBlockAction,
   setBlockCheckedAction,
   turnBlockIntoAction,
   updateBlockTextAction,
@@ -36,6 +39,7 @@ beforeEach(() => {
   deleteBlock.mockReset()
   turnBlockInto.mockReset()
   setBlockChecked.mockReset()
+  moveBlock.mockReset()
 })
 
 describe("createTextBlockAction", () => {
@@ -333,5 +337,34 @@ describe("bad block ids", () => {
       null,
       ""
     )
+  })
+})
+
+describe("moveBlockAction", () => {
+  it("moves a block before or after another one", async () => {
+    moveBlock.mockResolvedValue(true)
+
+    await moveBlockAction("b1", "b2", "after")
+    expect(moveBlock).toHaveBeenCalledWith("u1", "b1", "b2", "after")
+  })
+
+  it("throws when the move isn't possible", async () => {
+    moveBlock.mockResolvedValue(false)
+
+    await expect(moveBlockAction("b1", "b2", "before")).rejects.toThrow(
+      "Block not found"
+    )
+  })
+
+  it.each([
+    ["b1", "", "before"],
+    ["", "b2", "before"],
+    ["b1", "b2", "inside"],
+    ["b1", "b2", 3],
+  ])("rejects bad input (%s, %s, %s)", async (id, target, placement) => {
+    await expect(
+      moveBlockAction(id, target, placement as "before")
+    ).rejects.toThrow()
+    expect(moveBlock).not.toHaveBeenCalled()
   })
 })
