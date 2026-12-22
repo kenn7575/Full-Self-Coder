@@ -4,6 +4,8 @@ import {
   isDropPlacement,
   movedBlockPlace,
   moveBlockInList,
+  moveStepKey,
+  siblingMoveTarget,
   wouldMoveInsideItself,
 } from "./block-move"
 
@@ -159,5 +161,64 @@ describe("movedBlockPlace", () => {
   it("is null when either block is missing", () => {
     expect(movedBlockPlace(stored, "x", "a", "before")).toBeNull()
     expect(movedBlockPlace(stored, "a", "x", "before")).toBeNull()
+  })
+})
+
+describe("siblingMoveTarget", () => {
+  it("moves up before the previous sibling, skipping its nested blocks", () => {
+    expect(siblingMoveTarget(tree, "b", "previous")).toEqual({
+      targetId: "t",
+      placement: "before",
+    })
+  })
+
+  it("moves down after the next sibling, past its nested blocks", () => {
+    expect(siblingMoveTarget(tree, "a", "next")).toEqual({
+      targetId: "t",
+      placement: "after",
+    })
+  })
+
+  it("stays among the siblings inside a toggle", () => {
+    expect(siblingMoveTarget(tree, "c2", "previous")).toEqual({
+      targetId: "c1",
+      placement: "before",
+    })
+    expect(siblingMoveTarget(tree, "c1", "next")).toEqual({
+      targetId: "c2",
+      placement: "after",
+    })
+  })
+
+  it("is null at the first or last sibling", () => {
+    expect(siblingMoveTarget(tree, "a", "previous")).toBeNull()
+    expect(siblingMoveTarget(tree, "b", "next")).toBeNull()
+    expect(siblingMoveTarget(tree, "c1", "previous")).toBeNull()
+    expect(siblingMoveTarget(tree, "g", "next")).toBeNull()
+  })
+
+  it("is null for a missing block", () => {
+    expect(siblingMoveTarget(tree, "x", "next")).toBeNull()
+  })
+})
+
+describe("moveStepKey", () => {
+  const keys = { shiftKey: true, altKey: false, ctrlKey: true, metaKey: false }
+
+  it("is Ctrl or Cmd with Shift and Up or Down", () => {
+    expect(moveStepKey({ ...keys, key: "ArrowUp" })).toBe("previous")
+    expect(moveStepKey({ ...keys, key: "ArrowDown" })).toBe("next")
+    expect(
+      moveStepKey({ ...keys, ctrlKey: false, metaKey: true, key: "ArrowUp" })
+    ).toBe("previous")
+  })
+
+  it("ignores other keys and modifier combinations", () => {
+    expect(moveStepKey({ ...keys, key: "ArrowLeft" })).toBeNull()
+    expect(moveStepKey({ ...keys, shiftKey: false, key: "ArrowUp" })).toBeNull()
+    expect(
+      moveStepKey({ ...keys, ctrlKey: false, key: "ArrowDown" })
+    ).toBeNull()
+    expect(moveStepKey({ ...keys, altKey: true, key: "ArrowUp" })).toBeNull()
   })
 })

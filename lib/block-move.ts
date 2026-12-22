@@ -2,6 +2,7 @@
 // another block, safe to import from client components.
 
 import { insertionIndexAfter } from "@/lib/block-content"
+import type { Direction } from "@/lib/block-navigation"
 import { positionBetween } from "@/lib/block-position"
 
 /** Where a dragged block lands relative to the block it is dropped on. */
@@ -68,6 +69,48 @@ export function moveBlockInList<T extends TreeBlock>(
     (b, i) => b.id === blocks[i].id && b.parentId === blocks[i].parentId
   )
   return unchanged ? null : result
+}
+
+/**
+ * Where block `id` goes when moved one step up ("previous") or down
+ * ("next") among its siblings: before the sibling above it, or after the
+ * sibling below it (past that sibling's nested blocks). Null at either end
+ * or when the block is missing.
+ */
+export function siblingMoveTarget(
+  blocks: readonly TreeBlock[],
+  id: string,
+  direction: Direction
+): { targetId: string; placement: DropPlacement } | null {
+  const block = blocks.find((b) => b.id === id)
+  if (!block) return null
+  const siblings = blocks.filter((b) => b.parentId === block.parentId)
+  const index = siblings.indexOf(block)
+  const target = siblings[direction === "previous" ? index - 1 : index + 1]
+  if (!target) return null
+  return {
+    targetId: target.id,
+    placement: direction === "previous" ? "before" : "after",
+  }
+}
+
+type Keystroke = {
+  key: string
+  shiftKey: boolean
+  altKey: boolean
+  ctrlKey: boolean
+  metaKey: boolean
+}
+
+/**
+ * Which way Ctrl/Cmd+Shift+Up or Down moves the focused block; null for
+ * any other keystroke.
+ */
+export function moveStepKey(e: Keystroke): Direction | null {
+  if (!e.shiftKey || e.altKey || !(e.ctrlKey || e.metaKey)) return null
+  if (e.key === "ArrowUp") return "previous"
+  if (e.key === "ArrowDown") return "next"
+  return null
 }
 
 /**
