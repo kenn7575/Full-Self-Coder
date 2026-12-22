@@ -44,6 +44,8 @@ import {
 import {
   type DropPlacement,
   moveBlockInList,
+  moveStepKey,
+  siblingMoveTarget,
   wouldMoveInsideItself,
 } from "@/lib/block-move"
 import {
@@ -125,7 +127,8 @@ const fieldClass =
  * was typed go, then an empty block turns into the pick, otherwise the pick
  * is added below. Dragging the grip left of a block moves it (with what's
  * nested in it) above or below the block it's dropped on, at that block's
- * nesting level.
+ * nesting level. Ctrl/Cmd+Shift+Up or Down moves the focused block (with
+ * what's nested in it) past its sibling above or below, keeping focus.
  */
 export function BlockEditor({
   pageId,
@@ -460,6 +463,21 @@ export function BlockEditor({
   }
 
   /**
+   * Ctrl/Cmd+Shift+Up or Down: moves block `id` (and what's nested in it)
+   * one step past its sibling above or below. Moving the field in the DOM
+   * can drop focus, so focus goes back to it with the caret at `caret`.
+   */
+  function moveBlockStep(
+    id: string,
+    direction: Direction,
+    caret: Focus["caret"]
+  ) {
+    const step = siblingMoveTarget(blocks, id, direction)
+    if (step) moveBlock(id, step.targetId, step.placement)
+    setFocus({ id, caret })
+  }
+
+  /**
    * Drop-target handlers for a block's row: the top half drops the dragged
    * block above it, the bottom half below it. A block can't go inside
    * itself, so its own rows don't accept the drop.
@@ -596,8 +614,12 @@ export function BlockEditor({
                 e.currentTarget.focus()
               }}
               onKeyDown={(e) => {
+                const step = moveStepKey(e)
                 const direction = dividerArrowDirection(e.key)
-                if (direction && !hasModifier(e)) {
+                if (step) {
+                  e.preventDefault()
+                  moveBlockStep(block.id, step, "start")
+                } else if (direction && !hasModifier(e)) {
                   if (focusBeside(block.id, direction)) e.preventDefault()
                 } else if (e.key === "Enter") {
                   e.preventDefault()
@@ -718,6 +740,14 @@ export function BlockEditor({
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return
               const field = e.currentTarget
+              const step = moveStepKey(e)
+              if (step) {
+                // Takes precedence over selecting to the start or end.
+                e.preventDefault()
+                setSlash(null)
+                moveBlockStep(block.id, step, field.selectionStart)
+                return
+              }
               if (menuOpen) {
                 // The open slash menu takes the keys that drive it.
                 const count = menuItems.length
