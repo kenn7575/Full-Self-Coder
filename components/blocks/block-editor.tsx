@@ -26,6 +26,7 @@ import {
 } from "@/components/blocks/block-drag-handle"
 import { BlockLeading } from "@/components/blocks/block-leading"
 import { blockLook } from "@/components/blocks/block-look"
+import { MarkedText } from "@/components/blocks/marked-text"
 import { SlashMenu, slashOptionId } from "@/components/blocks/slash-menu"
 import { Button } from "@/components/ui/button"
 import { usePersistedFlags } from "@/hooks/use-persisted-flags"
@@ -64,6 +65,7 @@ import {
   slashJustTyped,
   slashQuery,
 } from "@/lib/slash-menu"
+import { hasMarks, type Mark, markShortcut, toggleMark } from "@/lib/text-marks"
 import { cn } from "@/lib/utils"
 
 export type BlockEditorHandle = {
@@ -129,6 +131,9 @@ const fieldClass =
  * nested in it) above or below the block it's dropped on, at that block's
  * nesting level. Ctrl/Cmd+Shift+Up or Down moves the focused block (with
  * what's nested in it) past its sibling above or below, keeping focus.
+ * Ctrl/Cmd+B, I and E toggle **bold**, _italic_ and `code` on the selected
+ * text (or start an empty pair at the caret). The markers are kept in the
+ * text; a block that isn't being edited shows the formatting instead.
  */
 export function BlockEditor({
   pageId,
@@ -144,6 +149,8 @@ export function BlockEditor({
   const [focus, setFocus] = useState<Focus | null>(null)
   const [slash, setSlash] = useState<Slash | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
+  // The block whose field has focus: it shows its raw marked-up text.
+  const [editingId, setEditingId] = useState<string | null>(null)
   const slashMenuId = useId()
   const [error, setError] = useState<string>()
   const [isPending, startTransition] = useTransition()
@@ -420,6 +427,21 @@ export function BlockEditor({
     run(() => deleteBlockAction(id))
   }
 
+  /** Ctrl/Cmd+B, I or E: turns `mark` on or off for the selected text. */
+  function applyMark(id: string, field: HTMLTextAreaElement, mark: Mark) {
+    const edit = toggleMark(
+      field.value,
+      field.selectionStart,
+      field.selectionEnd,
+      mark
+    )
+    if (edit.text.length > BLOCK_TEXT_MAX_LENGTH) return
+    setSlash(null)
+    field.value = edit.text
+    field.setSelectionRange(edit.start, edit.end)
+    scheduleSave(id, edit.text)
+  }
+
   /**
    * Picks `type` from the slash menu: the slash goes, then an empty block
    * becomes that type and one with text gets a new block of it below.
@@ -646,6 +668,8 @@ export function BlockEditor({
     // doesn't remount its field and lose the text and caret.
     const menuOpen = slash?.blockId === block.id
     const menuItems = menuOpen ? filterSlashMenuItems(slash.query) : []
+    // Out of editing, marked-up text shows formatted over its (hidden) text.
+    const showMarks = editingId !== block.id && hasMarks(block.content)
     return (
       <div key={block.id} {...blockProps}>
         {dropIndicator(block.id)}
@@ -666,209 +690,241 @@ export function BlockEditor({
             onOpenChange={(next) => setToggleOpen([block.id], next)}
             childrenId={childrenId}
           />
-          <textarea
-            ref={fieldRef(block.id)}
-            aria-label={look.label}
-            aria-controls={menuOpen ? slashMenuId : undefined}
-            aria-activedescendant={
-              menuOpen && menuItems.length > 0
-                ? slashOptionId(slashMenuId, slash.highlight)
-                : undefined
-            }
-            defaultValue={block.content}
-            maxLength={BLOCK_TEXT_MAX_LENGTH}
-            rows={1}
-            placeholder={look.placeholder}
-            className={cn(
-              fieldClass,
-              "min-w-0 flex-1",
-              look.className,
-              isDone && "text-muted-foreground line-through"
-            )}
-            onChange={(e) => {
-              const field = e.currentTarget
-              const shortcut =
-                block.type === "text" ? markdownShortcut(field.value) : null
-              // Only when the marker was just typed (the caret sits right
-              // after it), so later edits to "# ..." text don't convert it.
-              if (
-                shortcut &&
-                field.selectionStart ===
-                  field.value.length - shortcut.text.length
-              ) {
-                field.value = shortcut.text
-                field.setSelectionRange(0, 0)
-                turnInto(block.id, shortcut.type, shortcut.text)
-                return
+          {/* The field and its formatted look share one box. */}
+          <div className="relative flex min-w-0 flex-1">
+            <textarea
+              ref={fieldRef(block.id)}
+              aria-label={look.label}
+              aria-controls={menuOpen ? slashMenuId : undefined}
+              aria-activedescendant={
+                menuOpen && menuItems.length > 0
+                  ? slashOptionId(slashMenuId, slash.highlight)
+                  : undefined
               }
-              const caret = field.selectionStart
-              if (menuOpen) {
-                const query = slashQuery(field.value, slash.index, caret)
-                if (query === null) setSlash(null)
-                else if (query !== slash.query) {
-                  // A new filter highlights its first match.
-                  setSlash({ ...slash, query, highlight: 0 })
-                }
-              } else {
-                const index = slashJustTyped(field.value, caret)
-                if (index !== null) {
-                  setSlash({
-                    blockId: block.id,
-                    index,
-                    query: "",
-                    highlight: 0,
-                  })
-                }
-              }
-              scheduleSave(block.id, field.value)
-            }}
-            onSelect={(e) => {
-              // Moving the caret away from the slash closes the menu.
-              const field = e.currentTarget
-              if (
-                menuOpen &&
-                slashQuery(field.value, slash.index, field.selectionStart) ===
-                  null
-              ) {
-                setSlash(null)
-              }
-            }}
-            onBlur={(e) => {
-              if (menuOpen) setSlash(null)
-              save(block.id, e.currentTarget.value)
-            }}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return
-              const field = e.currentTarget
-              const step = moveStepKey(e)
-              if (step) {
-                // Takes precedence over selecting to the start or end.
-                e.preventDefault()
-                setSlash(null)
-                moveBlockStep(block.id, step, field.selectionStart)
-                return
-              }
-              if (menuOpen) {
-                // The open slash menu takes the keys that drive it.
-                const count = menuItems.length
+              defaultValue={block.content}
+              maxLength={BLOCK_TEXT_MAX_LENGTH}
+              rows={1}
+              placeholder={look.placeholder}
+              className={cn(
+                fieldClass,
+                "min-w-0 flex-1",
+                look.className,
+                isDone && "text-muted-foreground line-through",
+                showMarks && "text-transparent"
+              )}
+              onFocus={() => setEditingId(block.id)}
+              onChange={(e) => {
+                const field = e.currentTarget
+                const shortcut =
+                  block.type === "text" ? markdownShortcut(field.value) : null
+                // Only when the marker was just typed (the caret sits right
+                // after it), so later edits to "# ..." text don't convert it.
                 if (
-                  count > 0 &&
-                  (e.key === "ArrowDown" || e.key === "ArrowUp")
+                  shortcut &&
+                  field.selectionStart ===
+                    field.value.length - shortcut.text.length
                 ) {
-                  e.preventDefault()
-                  const delta = e.key === "ArrowDown" ? 1 : -1
-                  setSlash({
-                    ...slash,
-                    highlight: moveHighlight(slash.highlight, delta, count),
-                  })
+                  field.value = shortcut.text
+                  field.setSelectionRange(0, 0)
+                  turnInto(block.id, shortcut.type, shortcut.text)
                   return
                 }
-                if ((e.key === "Enter" || e.key === "Tab") && !hasModifier(e)) {
-                  const item = menuItems[slash.highlight]
-                  if (item) {
+                const caret = field.selectionStart
+                if (menuOpen) {
+                  const query = slashQuery(field.value, slash.index, caret)
+                  if (query === null) setSlash(null)
+                  else if (query !== slash.query) {
+                    // A new filter highlights its first match.
+                    setSlash({ ...slash, query, highlight: 0 })
+                  }
+                } else {
+                  const index = slashJustTyped(field.value, caret)
+                  if (index !== null) {
+                    setSlash({
+                      blockId: block.id,
+                      index,
+                      query: "",
+                      highlight: 0,
+                    })
+                  }
+                }
+                scheduleSave(block.id, field.value)
+              }}
+              onSelect={(e) => {
+                // Moving the caret away from the slash closes the menu.
+                const field = e.currentTarget
+                if (
+                  menuOpen &&
+                  slashQuery(field.value, slash.index, field.selectionStart) ===
+                    null
+                ) {
+                  setSlash(null)
+                }
+              }}
+              onBlur={(e) => {
+                setEditingId((current) =>
+                  current === block.id ? null : current
+                )
+                if (menuOpen) setSlash(null)
+                save(block.id, e.currentTarget.value)
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return
+                const field = e.currentTarget
+                const step = moveStepKey(e)
+                if (step) {
+                  // Takes precedence over selecting to the start or end.
+                  e.preventDefault()
+                  setSlash(null)
+                  moveBlockStep(block.id, step, field.selectionStart)
+                  return
+                }
+                const mark = markShortcut(e)
+                if (mark) {
+                  e.preventDefault()
+                  applyMark(block.id, field, mark)
+                  return
+                }
+                if (menuOpen) {
+                  // The open slash menu takes the keys that drive it.
+                  const count = menuItems.length
+                  if (
+                    count > 0 &&
+                    (e.key === "ArrowDown" || e.key === "ArrowUp")
+                  ) {
                     e.preventDefault()
-                    pickFromSlashMenu(block, field, item.type)
+                    const delta = e.key === "ArrowDown" ? 1 : -1
+                    setSlash({
+                      ...slash,
+                      highlight: moveHighlight(slash.highlight, delta, count),
+                    })
                     return
                   }
-                  // Nothing matches: close the menu and let the key through.
-                  setSlash(null)
-                }
-                if (e.key === "Escape") {
-                  e.preventDefault()
-                  setSlash(null)
-                  return
-                }
-              }
-              const direction = hasModifier(e)
-                ? null
-                : arrowDirection(e.key, field)
-              if (direction) {
-                const edge = direction === "previous" ? 0 : field.value.length
-                if (field.selectionStart === edge) {
-                  if (focusBeside(block.id, direction)) e.preventDefault()
-                } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-                  // The caret is on the first (or last) line of text, but
-                  // that line may wrap. Let the browser move the caret; if it
-                  // lands on the edge, it was on the top (or bottom) visual
-                  // row, so carry on into the next block.
-                  setTimeout(() => {
-                    if (
-                      document.activeElement === field &&
-                      field.selectionStart === edge &&
-                      field.selectionEnd === edge
-                    ) {
-                      focusBeside(block.id, direction)
+                  if (
+                    (e.key === "Enter" || e.key === "Tab") &&
+                    !hasModifier(e)
+                  ) {
+                    const item = menuItems[slash.highlight]
+                    if (item) {
+                      e.preventDefault()
+                      pickFromSlashMenu(block, field, item.type)
+                      return
                     }
-                  })
+                    // Nothing matches: close the menu and let the key through.
+                    setSlash(null)
+                  }
+                  if (e.key === "Escape") {
+                    e.preventDefault()
+                    setSlash(null)
+                    return
+                  }
                 }
-              } else if (
-                e.key === "Enter" &&
-                (e.ctrlKey || e.metaKey) &&
-                isToggle
-              ) {
-                // Ctrl/Cmd+Enter opens or closes the toggle being typed in.
-                e.preventDefault()
-                setToggleOpen([block.id], !open)
-              } else if (
-                e.key === "Enter" &&
-                (e.ctrlKey || e.metaKey) &&
-                block.type === "to_do"
-              ) {
-                // Ctrl/Cmd+Enter ticks or unticks the to-do being typed in.
-                e.preventDefault()
-                setChecked(block.id, !block.checked)
-              } else if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                isListType(block.type) &&
-                field.value === ""
-              ) {
-                // Enter on an empty list item ends the list.
-                e.preventDefault()
-                turnInto(block.id, "text", "")
-              } else if (e.key === "Enter" && !e.shiftKey && open) {
-                // Enter in an open toggle writes inside it.
-                e.preventDefault()
-                splitBlock(block, field, { inside: block.id }, "text")
-              } else if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault()
-                splitBlock(
-                  block,
-                  field,
-                  { after: block.id },
-                  nextBlockType(block.type)
-                )
-              } else if (
-                e.key === "Backspace" &&
-                block.type !== "text" &&
-                field.selectionStart === 0 &&
-                field.selectionEnd === 0
-              ) {
-                // Like Notion: the first Backspace drops the heading, list
-                // or toggle style.
-                e.preventDefault()
-                turnInto(block.id, "text", field.value)
-              } else if (
-                e.key === "Backspace" &&
-                field.value === "" &&
-                children.length === 0
-              ) {
-                // A block with nested blocks isn't deleted this way, so a
-                // stray Backspace can't take its contents with it.
-                e.preventDefault()
-                removeBlock(block.id)
-              } else if (
-                e.key === "Backspace" &&
-                field.selectionStart === 0 &&
-                field.selectionEnd === 0 &&
-                children.length === 0 &&
-                joinWithPrevious(block, field.value)
-              ) {
-                // Joined onto the block above (or moved onto a divider).
-                e.preventDefault()
-              }
-            }}
-          />
+                const direction = hasModifier(e)
+                  ? null
+                  : arrowDirection(e.key, field)
+                if (direction) {
+                  const edge = direction === "previous" ? 0 : field.value.length
+                  if (field.selectionStart === edge) {
+                    if (focusBeside(block.id, direction)) e.preventDefault()
+                  } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                    // The caret is on the first (or last) line of text, but
+                    // that line may wrap. Let the browser move the caret; if it
+                    // lands on the edge, it was on the top (or bottom) visual
+                    // row, so carry on into the next block.
+                    setTimeout(() => {
+                      if (
+                        document.activeElement === field &&
+                        field.selectionStart === edge &&
+                        field.selectionEnd === edge
+                      ) {
+                        focusBeside(block.id, direction)
+                      }
+                    })
+                  }
+                } else if (
+                  e.key === "Enter" &&
+                  (e.ctrlKey || e.metaKey) &&
+                  isToggle
+                ) {
+                  // Ctrl/Cmd+Enter opens or closes the toggle being typed in.
+                  e.preventDefault()
+                  setToggleOpen([block.id], !open)
+                } else if (
+                  e.key === "Enter" &&
+                  (e.ctrlKey || e.metaKey) &&
+                  block.type === "to_do"
+                ) {
+                  // Ctrl/Cmd+Enter ticks or unticks the to-do being typed in.
+                  e.preventDefault()
+                  setChecked(block.id, !block.checked)
+                } else if (
+                  e.key === "Enter" &&
+                  !e.shiftKey &&
+                  isListType(block.type) &&
+                  field.value === ""
+                ) {
+                  // Enter on an empty list item ends the list.
+                  e.preventDefault()
+                  turnInto(block.id, "text", "")
+                } else if (e.key === "Enter" && !e.shiftKey && open) {
+                  // Enter in an open toggle writes inside it.
+                  e.preventDefault()
+                  splitBlock(block, field, { inside: block.id }, "text")
+                } else if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault()
+                  splitBlock(
+                    block,
+                    field,
+                    { after: block.id },
+                    nextBlockType(block.type)
+                  )
+                } else if (
+                  e.key === "Backspace" &&
+                  block.type !== "text" &&
+                  field.selectionStart === 0 &&
+                  field.selectionEnd === 0
+                ) {
+                  // Like Notion: the first Backspace drops the heading, list
+                  // or toggle style.
+                  e.preventDefault()
+                  turnInto(block.id, "text", field.value)
+                } else if (
+                  e.key === "Backspace" &&
+                  field.value === "" &&
+                  children.length === 0
+                ) {
+                  // A block with nested blocks isn't deleted this way, so a
+                  // stray Backspace can't take its contents with it.
+                  e.preventDefault()
+                  removeBlock(block.id)
+                } else if (
+                  e.key === "Backspace" &&
+                  field.selectionStart === 0 &&
+                  field.selectionEnd === 0 &&
+                  children.length === 0 &&
+                  joinWithPrevious(block, field.value)
+                ) {
+                  // Joined onto the block above (or moved onto a divider).
+                  e.preventDefault()
+                }
+              }}
+            />
+            {showMarks && (
+              // Screen readers read the field; clicks fall through to it.
+              <div
+                aria-hidden="true"
+                data-marks=""
+                className={cn(
+                  fieldClass,
+                  "pointer-events-none absolute inset-0 overflow-hidden [overflow-wrap:anywhere] whitespace-pre-wrap",
+                  look.className,
+                  isDone && "text-muted-foreground line-through"
+                )}
+              >
+                <MarkedText text={block.content} />
+              </div>
+            )}
+          </div>
           {menuOpen && (
             <SlashMenu
               id={slashMenuId}
