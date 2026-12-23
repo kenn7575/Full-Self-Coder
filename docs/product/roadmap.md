@@ -43,7 +43,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 
 ## Rich text
 
-- [ ] Bold, italic and inline code marks with shortcuts
+- [x] Bold, italic and inline code marks with shortcuts (PR #?)
 - [ ] Links in text
 - [ ] Floating toolbar on text selection
 
