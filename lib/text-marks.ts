@@ -1,5 +1,8 @@
 // Inline marks in block text (client-safe). Marks live in the block's plain
-// text as Markdown-style markers: **bold**, _italic_ and `code`.
+// text as Markdown-style markers: **bold**, _italic_ and `code`. Links are
+// [label](url) (see lib/text-links.ts).
+
+import { matchLink } from "@/lib/text-links"
 
 export type Mark = "bold" | "italic" | "code"
 
@@ -8,6 +11,8 @@ export type MarkedSegment = {
   bold: boolean
   italic: boolean
   code: boolean
+  /** Set when the text is a link's label. */
+  href?: string
 }
 
 type Style = Omit<MarkedSegment, "text">
@@ -49,6 +54,14 @@ function parse(text: string, style: Style): MarkedSegment[] {
   }
   let i = 0
   while (i < text.length) {
+    // Links can't nest, and their URLs aren't scanned for markers.
+    const link = style.href ? null : matchLink(text, i)
+    if (link) {
+      flush()
+      segments.push(...parse(link.label, { ...style, href: link.href }))
+      i = link.end
+      continue
+    }
     const mark: Mark | null = text.startsWith("`", i)
       ? "code"
       : text.startsWith("**", i)
@@ -80,7 +93,7 @@ export function parseMarks(text: string): MarkedSegment[] {
 
 /** Whether any of the text is formatted. */
 export function hasMarks(text: string): boolean {
-  return parseMarks(text).some((s) => s.bold || s.italic || s.code)
+  return parseMarks(text).some((s) => s.bold || s.italic || s.code || s.href)
 }
 
 type Edit = { text: string; start: number; end: number }

@@ -83,12 +83,52 @@ describe("parseMarks", () => {
       { text: "a\nb", ...plain, bold: true },
     ])
   })
+
+  it("reads [label](url) links", () => {
+    expect(parseMarks("see [docs](https://example.com) now")).toEqual([
+      { text: "see ", ...plain },
+      { text: "docs", ...plain, href: "https://example.com" },
+      { text: " now", ...plain },
+    ])
+  })
+
+  it("formats a link's label and keeps marks around it", () => {
+    expect(parseMarks("**[a _b_](example.com)**")).toEqual([
+      { text: "a ", ...plain, bold: true, href: "https://example.com" },
+      {
+        text: "b",
+        ...plain,
+        bold: true,
+        italic: true,
+        href: "https://example.com",
+      },
+    ])
+  })
+
+  it("keeps underscores in a link's URL out of italics", () => {
+    expect(parseMarks("_x_ [y](https://a.com/_z_)")).toEqual([
+      { text: "x", ...plain, italic: true },
+      { text: " ", ...plain },
+      { text: "y", ...plain, href: "https://a.com/_z_" },
+    ])
+  })
+
+  it("leaves unsafe or broken links as text", () => {
+    expect(parseMarks("[a](javascript:alert(1))")).toEqual([
+      { text: "[a](javascript:alert(1))", ...plain },
+    ])
+    expect(parseMarks("`[a](https://a.com)`")).toEqual([
+      { text: "[a](https://a.com)", ...plain, code: true },
+    ])
+  })
 })
 
 describe("hasMarks", () => {
   it("is true only when some text is formatted", () => {
     expect(hasMarks("a **b**")).toBe(true)
     expect(hasMarks("`x`")).toBe(true)
+    expect(hasMarks("[x](https://a.com)")).toBe(true)
+    expect(hasMarks("[x] (https://a.com)")).toBe(false)
     expect(hasMarks("plain_text * here")).toBe(false)
     expect(hasMarks("")).toBe(false)
   })

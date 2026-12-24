@@ -65,6 +65,7 @@ import {
   slashJustTyped,
   slashQuery,
 } from "@/lib/slash-menu"
+import { linkAt, openLinkShortcut, pasteLink } from "@/lib/text-links"
 import { hasMarks, type Mark, markShortcut, toggleMark } from "@/lib/text-marks"
 import { cn } from "@/lib/utils"
 
@@ -442,6 +443,26 @@ export function BlockEditor({
     scheduleSave(id, edit.text)
   }
 
+  /** Pasting a URL over selected text links the text; true if it did. */
+  function applyPastedLink(
+    id: string,
+    field: HTMLTextAreaElement,
+    pasted: string
+  ): boolean {
+    const edit = pasteLink(
+      field.value,
+      field.selectionStart,
+      field.selectionEnd,
+      pasted
+    )
+    if (!edit || edit.text.length > BLOCK_TEXT_MAX_LENGTH) return false
+    setSlash(null)
+    field.value = edit.text
+    field.setSelectionRange(edit.start, edit.end)
+    scheduleSave(id, edit.text)
+    return true
+  }
+
   /**
    * Picks `type` from the slash menu: the slash goes, then an empty block
    * becomes that type and one with text gets a new block of it below.
@@ -761,6 +782,12 @@ export function BlockEditor({
                   setSlash(null)
                 }
               }}
+              onPaste={(e) => {
+                const pasted = e.clipboardData.getData("text/plain")
+                if (applyPastedLink(block.id, e.currentTarget, pasted)) {
+                  e.preventDefault()
+                }
+              }}
               onBlur={(e) => {
                 setEditingId((current) =>
                   current === block.id ? null : current
@@ -784,6 +811,18 @@ export function BlockEditor({
                   e.preventDefault()
                   applyMark(block.id, field, mark)
                   return
+                }
+                if (openLinkShortcut(e)) {
+                  // Alt+Enter in a link opens it; elsewhere it's a plain Enter.
+                  const href =
+                    field.selectionStart === field.selectionEnd
+                      ? linkAt(field.value, field.selectionStart)
+                      : null
+                  if (href) {
+                    e.preventDefault()
+                    window.open(href, "_blank", "noopener,noreferrer")
+                    return
+                  }
                 }
                 if (menuOpen) {
                   // The open slash menu takes the keys that drive it.
