@@ -1,0 +1,101 @@
+// Links in block text (client-safe). A link lives in the block's plain text
+// as Markdown: [label](url).
+
+const LINK = /\[([^[\]\n]+)\]\(([^\s()]+)\)/y
+const SCHEME_URL = /^(?:https?:\/\/[^\s()/?#]+[^\s()]*|mailto:[^\s()]+)$/i
+const BARE_DOMAIN = /^[\w-]+(?:\.[\w-]+)+(?:[/?#][^\s()]*)?$/
+
+/**
+ * The href a link to `url` opens, or null if it isn't a URL we follow. Only
+ * http(s) and mailto links work (never javascript: and the like); a bare
+ * domain such as example.com gets https:// in front.
+ */
+export function linkHref(url: string): string | null {
+  if (SCHEME_URL.test(url)) return url
+  if (BARE_DOMAIN.test(url)) return `https://${url}`
+  return null
+}
+
+export type LinkMatch = { label: string; href: string; end: number }
+
+/** The link starting at `index` in `text` (`end` is just past it), or null. */
+export function matchLink(text: string, index: number): LinkMatch | null {
+  LINK.lastIndex = index
+  const match = LINK.exec(text)
+  if (!match) return null
+  const href = linkHref(match[2])
+  if (!href) return null
+  return { label: match[1], href, end: index + match[0].length }
+}
+
+/** Where the inline code span opened at `index` closes, or -1. */
+function codeClose(text: string, index: number): number {
+  if (text[index] !== "`") return -1
+  const close = text.indexOf("`", index + 1)
+  return close > index + 1 ? close : -1
+}
+
+/** The href of the link the caret is inside (not just before or after). */
+export function linkAt(text: string, caret: number): string | null {
+  let i = 0
+  while (i < caret) {
+    const code = codeClose(text, i)
+    if (code !== -1) {
+      i = code + 1
+      continue
+    }
+    const link = matchLink(text, i)
+    if (link) {
+      if (caret < link.end) return link.href
+      i = link.end
+      continue
+    }
+    i++
+  }
+  return null
+}
+
+type Edit = { text: string; start: number; end: number }
+
+/**
+ * Pasting a full http(s) URL over selected text links the text to it, with
+ * the caret after the link. Spaces at the selection's edges stay outside.
+ * Null when the paste should go in as usual.
+ */
+export function pasteLink(
+  text: string,
+  start: number,
+  end: number,
+  pasted: string
+): Edit | null {
+  const url = pasted.trim()
+  if (!/^https?:\/\//i.test(url) || !SCHEME_URL.test(url)) return null
+  let s = start
+  let e = end
+  while (s < e && /\s/.test(text[s])) s++
+  while (e > s && /\s/.test(text[e - 1])) e--
+  const label = text.slice(s, e)
+  if (!label || /[[\]\n]/.test(label)) return null
+  const link = `[${label}](${url})`
+  const caret = s + link.length
+  return {
+    text: text.slice(0, s) + link + text.slice(e),
+    start: caret,
+    end: caret,
+  }
+}
+
+type Keystroke = {
+  key: string
+  ctrlKey: boolean
+  metaKey: boolean
+  shiftKey: boolean
+  altKey: boolean
+}
+
+/** Alt+Enter opens the link the caret is in. */
+export function openLinkShortcut(e: Keystroke): boolean {
+  return (
+    e.key === "Enter" && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
+  )
+}
