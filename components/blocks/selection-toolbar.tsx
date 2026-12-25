@@ -32,10 +32,12 @@ const keepFocus = (e: MouseEvent) => e.preventDefault()
  * already has the mark) and a link button that asks for a URL. `onLink`
  * returns false when the URL is refused. `onDismiss` hands focus back to
  * the text field; `onLeave` is focus going somewhere else altogether.
+ * `startLinking` opens it already asking for a URL (Ctrl/Cmd+K).
  */
 export function SelectionToolbar({
   active,
   canLink,
+  startLinking = false,
   onMark,
   onLink,
   onDismiss,
@@ -43,12 +45,13 @@ export function SelectionToolbar({
 }: {
   active: Record<Mark, boolean>
   canLink: boolean
+  startLinking?: boolean
   onMark: (mark: Mark) => void
   onLink: (url: string) => boolean
   onDismiss: () => void
   onLeave: (to: Element | null) => void
 }) {
-  const [linking, setLinking] = useState(false)
+  const [linking, setLinking] = useState(startLinking && canLink)
   const [url, setUrl] = useState("")
   const [invalid, setInvalid] = useState(false)
 
@@ -116,7 +119,7 @@ export function SelectionToolbar({
             variant="ghost"
             size="icon"
             aria-label="Link"
-            title="Link"
+            title="Link (Ctrl+K)"
             disabled={!canLink}
             onMouseDown={keepFocus}
             onClick={() => {

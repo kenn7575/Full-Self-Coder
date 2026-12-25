@@ -5,6 +5,7 @@ import {
   linkAt,
   linkHref,
   linkSelection,
+  linkShortcut,
   matchLink,
   openLinkShortcut,
   pasteLink,
@@ -132,6 +133,25 @@ describe("openLinkShortcut", () => {
     expect(openLinkShortcut({ ...key, shiftKey: true })).toBe(false)
     expect(openLinkShortcut({ ...key, ctrlKey: true })).toBe(false)
     expect(openLinkShortcut({ ...key, key: "a" })).toBe(false)
+  })
+})
+
+describe("linkShortcut", () => {
+  const key = {
+    key: "k",
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: false,
+    altKey: false,
+  }
+  it("is Ctrl/Cmd+K", () => {
+    expect(linkShortcut(key)).toBe(true)
+    expect(linkShortcut({ ...key, key: "K" })).toBe(true)
+    expect(linkShortcut({ ...key, ctrlKey: false, metaKey: true })).toBe(true)
+    expect(linkShortcut({ ...key, ctrlKey: false })).toBe(false)
+    expect(linkShortcut({ ...key, shiftKey: true })).toBe(false)
+    expect(linkShortcut({ ...key, altKey: true })).toBe(false)
+    expect(linkShortcut({ ...key, key: "j" })).toBe(false)
   })
 })
 

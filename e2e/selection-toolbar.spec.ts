@@ -76,9 +76,24 @@ test("selecting text shows a toolbar that formats and links it", async ({
   await page.keyboard.press("ArrowRight")
   await expect(toolbar).toBeHidden()
 
+  // Ctrl/Cmd+K opens the link field from the keyboard; Escape backs out.
+  await page.keyboard.press("End")
+  await page.keyboard.type(" more")
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowLeft")
+  await page.keyboard.press("ControlOrMeta+k")
+  await expect(url).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(block).toBeFocused()
+  await page.keyboard.press("ControlOrMeta+k")
+  await expect(url).toBeFocused()
+  await page.keyboard.type("a.io")
+  await page.keyboard.press("Enter")
+  await expect(block).toHaveValue("Hello _[world](example.com)_ [more](a.io)")
+  await expect(block).toBeFocused()
+
   // The formatting is saved.
   await page.getByRole("textbox", { name: "Page title" }).focus()
   await expect(content).toHaveAttribute("aria-busy", "false")
   await page.reload()
-  await expect(block).toHaveValue("Hello _[world](example.com)_")
+  await expect(block).toHaveValue("Hello _[world](example.com)_ [more](a.io)")
 })

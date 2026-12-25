@@ -73,6 +73,7 @@ import {
   canLinkSelection,
   linkAt,
   linkSelection,
+  linkShortcut,
   openLinkShortcut,
   pasteLink,
 } from "@/lib/text-links"
@@ -103,8 +104,17 @@ type Slash = {
   highlight: number
 }
 
-/** Text selected in a block's field, which shows the formatting toolbar. */
-type Selection = { blockId: string; text: string; start: number; end: number }
+/**
+ * Text selected in a block's field, which shows the formatting toolbar.
+ * `linkRequest` counts Ctrl/Cmd+K presses that opened its link field.
+ */
+type Selection = {
+  blockId: string
+  text: string
+  start: number
+  end: number
+  linkRequest?: number
+}
 
 /** Where a new block goes: after a block (or at the end), or inside one. */
 type Place = { after: string | null } | { inside: string }
@@ -155,7 +165,7 @@ const fieldClass =
  * text (or start an empty pair at the caret). The markers are kept in the
  * text; a block that isn't being edited shows the formatting instead.
  * Selecting text floats a toolbar above the block with the same three marks
- * and a link button that asks for a URL.
+ * and a link button that asks for a URL (Ctrl/Cmd+K from the keyboard).
  */
 export function BlockEditor({
   pageId,
@@ -311,6 +321,8 @@ export function BlockEditor({
   async function createBlock(place: Place, type: BlockType, content = "") {
     const inside = "inside" in place ? place.inside : null
     const after = "after" in place ? place.after : null
+    // Where focus was when the block was asked for; see `setFocus` below.
+    const focusedBefore = document.activeElement
     const block = await createTextBlockAction(
       pageId,
       after,
@@ -329,7 +341,15 @@ export function BlockEditor({
           : current.length
       return [...current.slice(0, index), block, ...current.slice(index)]
     })
-    setFocus({ id: block.id, caret: "start" })
+    // Only take focus if it hasn't moved on (say, into a menu) while saving.
+    const focusedNow = document.activeElement
+    if (
+      focusedNow === focusedBefore ||
+      focusedNow === null ||
+      focusedNow === document.body
+    ) {
+      setFocus({ id: block.id, caret: "start" })
+    }
   }
 
   /** A new block after `afterId` (and anything nested in it), same level. */
@@ -481,6 +501,20 @@ export function BlockEditor({
         ? current
         : { blockId: id, text, start, end }
     })
+  }
+
+  /** Ctrl/Cmd+K: opens the toolbar's link field for the selection. */
+  function requestLink(id: string, field: HTMLTextAreaElement): boolean {
+    const { value: text, selectionStart: start, selectionEnd: end } = field
+    if (start === end || !canLinkSelection(text, start, end)) return false
+    setSelection((current) => ({
+      blockId: id,
+      text,
+      start,
+      end,
+      linkRequest: (current?.linkRequest ?? 0) + 1,
+    }))
+    return true
   }
 
   /** The toolbar's link button: links the selection to `url` if it can. */
@@ -892,6 +926,14 @@ export function BlockEditor({
                   applyMark(block.id, field, mark)
                   return
                 }
+                if (
+                  !menuOpen &&
+                  linkShortcut(e) &&
+                  requestLink(block.id, field)
+                ) {
+                  e.preventDefault()
+                  return
+                }
                 if (openLinkShortcut(e)) {
                   // Alt+Enter in a link opens it; elsewhere it's a plain Enter.
                   const href =
@@ -1045,6 +1087,9 @@ export function BlockEditor({
             )}
             {selected && !menuOpen && (
               <SelectionToolbar
+                // Each Ctrl/Cmd+K remounts it asking for a URL.
+                key={selected.linkRequest ?? 0}
+                startLinking={(selected.linkRequest ?? 0) > 0}
                 active={{
                   bold: markActive(
                     selected.text,

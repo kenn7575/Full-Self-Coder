@@ -125,6 +125,16 @@ type Keystroke = {
   altKey: boolean
 }
 
+/** Ctrl/Cmd+K asks for a URL to link the selected text to. */
+export function linkShortcut(e: Keystroke): boolean {
+  return (
+    e.key.toLowerCase() === "k" &&
+    (e.ctrlKey || e.metaKey) &&
+    !e.shiftKey &&
+    !e.altKey
+  )
+}
+
 /** Alt+Enter opens the link the caret is in. */
 export function openLinkShortcut(e: Keystroke): boolean {
   return (
