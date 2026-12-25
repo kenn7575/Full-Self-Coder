@@ -45,7 +45,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 
 - [x] Bold, italic and inline code marks with shortcuts (PR #?)
 - [x] Links in text (PR #?)
-- [ ] Floating toolbar on text selection
+- [x] Floating toolbar on text selection (PR #?)
 
 ## Sidebar
 

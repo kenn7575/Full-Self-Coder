@@ -69,17 +69,49 @@ export function pasteLink(
   pasted: string
 ): Edit | null {
   const url = pasted.trim()
-  if (!/^https?:\/\//i.test(url) || !SCHEME_URL.test(url)) return null
+  if (!/^https?:\/\//i.test(url)) return null
+  return linkSelection(text, start, end, url)
+}
+
+/** The selected text's label span (edge spaces dropped), or null. */
+function labelSpan(text: string, start: number, end: number) {
   let s = start
   let e = end
   while (s < e && /\s/.test(text[s])) s++
   while (e > s && /\s/.test(text[e - 1])) e--
   const label = text.slice(s, e)
   if (!label || /[[\]\n]/.test(label)) return null
-  const link = `[${label}](${url})`
-  const caret = s + link.length
+  return { s, e, label }
+}
+
+/** Whether the selected text can become a link's label. */
+export function canLinkSelection(
+  text: string,
+  start: number,
+  end: number
+): boolean {
+  return labelSpan(text, start, end) !== null
+}
+
+/**
+ * Links the selected text to `url` (any URL `linkHref` follows, so a bare
+ * domain works), with the caret after the link. Spaces at the selection's
+ * edges stay outside. Null when the URL or the selection won't do.
+ */
+export function linkSelection(
+  text: string,
+  start: number,
+  end: number,
+  url: string
+): Edit | null {
+  const target = url.trim()
+  if (!/^[^\s()]+$/.test(target) || !linkHref(target)) return null
+  const span = labelSpan(text, start, end)
+  if (!span) return null
+  const link = `[${span.label}](${target})`
+  const caret = span.s + link.length
   return {
-    text: text.slice(0, s) + link + text.slice(e),
+    text: text.slice(0, span.s) + link + text.slice(span.e),
     start: caret,
     end: caret,
   }
