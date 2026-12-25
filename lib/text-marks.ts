@@ -124,10 +124,7 @@ export function toggleMark(
   mark: Mark
 ): Edit {
   const m = MARKERS[mark]
-  let s = start
-  let e = end
-  while (s < e && /\s/.test(text[s])) s++
-  while (e > s && /\s/.test(text[e - 1])) e--
+  const { s, e } = trimSelection(text, start, end)
 
   if (s === e) {
     if (start === end && wrappedBy(text, start, start, m)) {
@@ -142,6 +139,38 @@ export function toggleMark(
     }
   }
 
+  const removed = removeMark(text, s, e, mark)
+  if (removed) return removed
+
+  // Spans of this mark inside the selection merge into the new one.
+  const inner = withoutSpans(text.slice(s, e), mark)
+  return {
+    text: text.slice(0, s) + m + inner + m + text.slice(e),
+    start: s + m.length,
+    end: s + m.length + inner.length,
+  }
+}
+
+/** The non-empty selection `start`..`end` without spaces at its edges. */
+function trimSelection(text: string, start: number, end: number) {
+  let s = start
+  let e = end
+  while (s < e && /\s/.test(text[s])) s++
+  while (e > s && /\s/.test(text[e - 1])) e--
+  return { s, e }
+}
+
+/**
+ * The edit taking `mark` off the (trimmed, non-empty) selection `s`..`e`,
+ * or null when the selection isn't inside that mark.
+ */
+function removeMark(
+  text: string,
+  s: number,
+  e: number,
+  mark: Mark
+): Edit | null {
+  const m = MARKERS[mark]
   const selected = text.slice(s, e)
   // The selection is exactly one marked span, markers included.
   if (
@@ -170,18 +199,24 @@ export function toggleMark(
     const other = Object.values(MARKERS).find(
       (o) => o !== m && wrappedBy(text, a, b, o)
     )
-    if (!other) break
+    if (!other) return null
     a -= other.length
     b += other.length
   }
+}
 
-  // Spans of this mark inside the selection merge into the new one.
-  const inner = withoutSpans(selected, mark)
-  return {
-    text: text.slice(0, s) + m + inner + m + text.slice(e),
-    start: s + m.length,
-    end: s + m.length + inner.length,
-  }
+/**
+ * Whether the selected text already has `mark`, so toggling it takes the
+ * mark off. False with nothing (or only spaces) selected.
+ */
+export function markActive(
+  text: string,
+  start: number,
+  end: number,
+  mark: Mark
+): boolean {
+  const { s, e } = trimSelection(text, start, end)
+  return s < e && removeMark(text, s, e, mark) !== null
 }
 
 /** `text` with the markers of every complete `mark` span taken out. */

@@ -27,6 +27,10 @@ import {
 import { BlockLeading } from "@/components/blocks/block-leading"
 import { blockLook } from "@/components/blocks/block-look"
 import { MarkedText } from "@/components/blocks/marked-text"
+import {
+  SELECTION_TOOLBAR_ATTR,
+  SelectionToolbar,
+} from "@/components/blocks/selection-toolbar"
 import { SlashMenu, slashOptionId } from "@/components/blocks/slash-menu"
 import { Button } from "@/components/ui/button"
 import { usePersistedFlags } from "@/hooks/use-persisted-flags"
@@ -65,8 +69,21 @@ import {
   slashJustTyped,
   slashQuery,
 } from "@/lib/slash-menu"
-import { linkAt, openLinkShortcut, pasteLink } from "@/lib/text-links"
-import { hasMarks, type Mark, markShortcut, toggleMark } from "@/lib/text-marks"
+import {
+  canLinkSelection,
+  linkAt,
+  linkSelection,
+  linkShortcut,
+  openLinkShortcut,
+  pasteLink,
+} from "@/lib/text-links"
+import {
+  hasMarks,
+  type Mark,
+  markActive,
+  markShortcut,
+  toggleMark,
+} from "@/lib/text-marks"
 import { cn } from "@/lib/utils"
 
 export type BlockEditorHandle = {
@@ -85,6 +102,18 @@ type Slash = {
   index: number
   query: string
   highlight: number
+}
+
+/**
+ * Text selected in a block's field, which shows the formatting toolbar.
+ * `linkRequest` counts Ctrl/Cmd+K presses that opened its link field.
+ */
+type Selection = {
+  blockId: string
+  text: string
+  start: number
+  end: number
+  linkRequest?: number
 }
 
 /** Where a new block goes: after a block (or at the end), or inside one. */
@@ -135,6 +164,8 @@ const fieldClass =
  * Ctrl/Cmd+B, I and E toggle **bold**, _italic_ and `code` on the selected
  * text (or start an empty pair at the caret). The markers are kept in the
  * text; a block that isn't being edited shows the formatting instead.
+ * Selecting text floats a toolbar above the block with the same three marks
+ * and a link button that asks for a URL (Ctrl/Cmd+K from the keyboard).
  */
 export function BlockEditor({
   pageId,
@@ -152,6 +183,7 @@ export function BlockEditor({
   const [drag, setDrag] = useState<Drag | null>(null)
   // The block whose field has focus: it shows its raw marked-up text.
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [selection, setSelection] = useState<Selection | null>(null)
   const slashMenuId = useId()
   const [error, setError] = useState<string>()
   const [isPending, startTransition] = useTransition()
@@ -289,6 +321,8 @@ export function BlockEditor({
   async function createBlock(place: Place, type: BlockType, content = "") {
     const inside = "inside" in place ? place.inside : null
     const after = "after" in place ? place.after : null
+    // Where focus was when the block was asked for; see `setFocus` below.
+    const focusedBefore = document.activeElement
     const block = await createTextBlockAction(
       pageId,
       after,
@@ -307,7 +341,15 @@ export function BlockEditor({
           : current.length
       return [...current.slice(0, index), block, ...current.slice(index)]
     })
-    setFocus({ id: block.id, caret: "start" })
+    // Only take focus if it hasn't moved on (say, into a menu) while saving.
+    const focusedNow = document.activeElement
+    if (
+      focusedNow === focusedBefore ||
+      focusedNow === null ||
+      focusedNow === document.body
+    ) {
+      setFocus({ id: block.id, caret: "start" })
+    }
   }
 
   /** A new block after `afterId` (and anything nested in it), same level. */
@@ -441,6 +483,71 @@ export function BlockEditor({
     field.value = edit.text
     field.setSelectionRange(edit.start, edit.end)
     scheduleSave(id, edit.text)
+    trackSelection(id, field)
+  }
+
+  /**
+   * Shows the formatting toolbar over block `id` while text is selected in
+   * its field, and hides it when the selection collapses.
+   */
+  function trackSelection(id: string, field: HTMLTextAreaElement) {
+    const { value: text, selectionStart: start, selectionEnd: end } = field
+    setSelection((current) => {
+      if (start === end) return current?.blockId === id ? null : current
+      return current?.blockId === id &&
+        current.text === text &&
+        current.start === start &&
+        current.end === end
+        ? current
+        : { blockId: id, text, start, end }
+    })
+  }
+
+  /** Ctrl/Cmd+K: opens the toolbar's link field for the selection. */
+  function requestLink(id: string, field: HTMLTextAreaElement): boolean {
+    const { value: text, selectionStart: start, selectionEnd: end } = field
+    if (start === end || !canLinkSelection(text, start, end)) return false
+    setSelection((current) => ({
+      blockId: id,
+      text,
+      start,
+      end,
+      linkRequest: (current?.linkRequest ?? 0) + 1,
+    }))
+    return true
+  }
+
+  /** The toolbar's link button: links the selection to `url` if it can. */
+  function applyToolbarLink(id: string, url: string): boolean {
+    const field = fields.current.get(id)
+    if (!(field instanceof HTMLTextAreaElement)) return false
+    const edit = linkSelection(
+      field.value,
+      field.selectionStart,
+      field.selectionEnd,
+      url
+    )
+    if (!edit || edit.text.length > BLOCK_TEXT_MAX_LENGTH) return false
+    field.value = edit.text
+    field.focus()
+    field.setSelectionRange(edit.start, edit.end)
+    scheduleSave(id, edit.text)
+    setSelection(null)
+    return true
+  }
+
+  /** Puts focus back in block `id`'s field, keeping what it had selected. */
+  function refocusField(id: string) {
+    const field = fields.current.get(id)
+    if (!(field instanceof HTMLTextAreaElement)) return
+    field.focus()
+    trackSelection(id, field)
+  }
+
+  /** Focus has left block `id` (and its toolbar): show it formatted. */
+  function stopEditing(id: string) {
+    setEditingId((current) => (current === id ? null : current))
+    setSelection((current) => (current?.blockId === id ? null : current))
   }
 
   /** Pasting a URL over selected text links the text; true if it did. */
@@ -460,6 +567,7 @@ export function BlockEditor({
     field.value = edit.text
     field.setSelectionRange(edit.start, edit.end)
     scheduleSave(id, edit.text)
+    trackSelection(id, field)
     return true
   }
 
@@ -691,6 +799,7 @@ export function BlockEditor({
     const menuItems = menuOpen ? filterSlashMenuItems(slash.query) : []
     // Out of editing, marked-up text shows formatted over its (hidden) text.
     const showMarks = editingId !== block.id && hasMarks(block.content)
+    const selected = selection?.blockId === block.id ? selection : null
     return (
       <div key={block.id} {...blockProps}>
         {dropIndicator(block.id)}
@@ -770,10 +879,14 @@ export function BlockEditor({
                   }
                 }
                 scheduleSave(block.id, field.value)
+                trackSelection(block.id, field)
               }}
+              onKeyUp={(e) => trackSelection(block.id, e.currentTarget)}
+              onMouseUp={(e) => trackSelection(block.id, e.currentTarget)}
               onSelect={(e) => {
                 // Moving the caret away from the slash closes the menu.
                 const field = e.currentTarget
+                trackSelection(block.id, field)
                 if (
                   menuOpen &&
                   slashQuery(field.value, slash.index, field.selectionStart) ===
@@ -789,11 +902,12 @@ export function BlockEditor({
                 }
               }}
               onBlur={(e) => {
-                setEditingId((current) =>
-                  current === block.id ? null : current
-                )
-                if (menuOpen) setSlash(null)
                 save(block.id, e.currentTarget.value)
+                // Into the formatting toolbar (to type a link): still editing.
+                const to = e.relatedTarget as Element | null
+                if (to?.closest(`[${SELECTION_TOOLBAR_ATTR}]`)) return
+                stopEditing(block.id)
+                if (menuOpen) setSlash(null)
               }}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return
@@ -810,6 +924,14 @@ export function BlockEditor({
                 if (mark) {
                   e.preventDefault()
                   applyMark(block.id, field, mark)
+                  return
+                }
+                if (
+                  !menuOpen &&
+                  linkShortcut(e) &&
+                  requestLink(block.id, field)
+                ) {
+                  e.preventDefault()
                   return
                 }
                 if (openLinkShortcut(e)) {
@@ -962,6 +1084,50 @@ export function BlockEditor({
               >
                 <MarkedText text={block.content} />
               </div>
+            )}
+            {selected && !menuOpen && (
+              <SelectionToolbar
+                // Each Ctrl/Cmd+K remounts it asking for a URL.
+                key={selected.linkRequest ?? 0}
+                startLinking={(selected.linkRequest ?? 0) > 0}
+                active={{
+                  bold: markActive(
+                    selected.text,
+                    selected.start,
+                    selected.end,
+                    "bold"
+                  ),
+                  italic: markActive(
+                    selected.text,
+                    selected.start,
+                    selected.end,
+                    "italic"
+                  ),
+                  code: markActive(
+                    selected.text,
+                    selected.start,
+                    selected.end,
+                    "code"
+                  ),
+                }}
+                canLink={canLinkSelection(
+                  selected.text,
+                  selected.start,
+                  selected.end
+                )}
+                onMark={(mark) => {
+                  const field = fields.current.get(block.id)
+                  if (!(field instanceof HTMLTextAreaElement)) return
+                  field.focus()
+                  applyMark(block.id, field, mark)
+                }}
+                onLink={(url) => applyToolbarLink(block.id, url)}
+                onDismiss={() => refocusField(block.id)}
+                onLeave={(to) => {
+                  if (to === fields.current.get(block.id)) return
+                  stopEditing(block.id)
+                }}
+              />
             )}
           </div>
           {menuOpen && (

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  canLinkSelection,
   linkAt,
   linkHref,
+  linkSelection,
+  linkShortcut,
   matchLink,
   openLinkShortcut,
   pasteLink,
@@ -130,5 +133,72 @@ describe("openLinkShortcut", () => {
     expect(openLinkShortcut({ ...key, shiftKey: true })).toBe(false)
     expect(openLinkShortcut({ ...key, ctrlKey: true })).toBe(false)
     expect(openLinkShortcut({ ...key, key: "a" })).toBe(false)
+  })
+})
+
+describe("linkShortcut", () => {
+  const key = {
+    key: "k",
+    ctrlKey: true,
+    metaKey: false,
+    shiftKey: false,
+    altKey: false,
+  }
+  it("is Ctrl/Cmd+K", () => {
+    expect(linkShortcut(key)).toBe(true)
+    expect(linkShortcut({ ...key, key: "K" })).toBe(true)
+    expect(linkShortcut({ ...key, ctrlKey: false, metaKey: true })).toBe(true)
+    expect(linkShortcut({ ...key, ctrlKey: false })).toBe(false)
+    expect(linkShortcut({ ...key, shiftKey: true })).toBe(false)
+    expect(linkShortcut({ ...key, altKey: true })).toBe(false)
+    expect(linkShortcut({ ...key, key: "j" })).toBe(false)
+  })
+})
+
+describe("linkSelection", () => {
+  it("links the selected text to the URL, caret after the link", () => {
+    expect(linkSelection("Read the docs", 9, 13, "https://a.io/d")).toEqual({
+      text: "Read the [docs](https://a.io/d)",
+      start: 31,
+      end: 31,
+    })
+  })
+
+  it("accepts a bare domain and trims the URL", () => {
+    expect(linkSelection("see this", 4, 8, "  example.com ")).toEqual({
+      text: "see [this](example.com)",
+      start: 23,
+      end: 23,
+    })
+  })
+
+  it("keeps spaces at the selection's edges outside the link", () => {
+    expect(linkSelection("a b c", 1, 4, "https://x.io")?.text).toBe(
+      "a [b](https://x.io) c"
+    )
+  })
+
+  it("refuses URLs we would not follow", () => {
+    expect(linkSelection("click", 0, 5, "javascript:alert(1)")).toBeNull()
+    expect(linkSelection("click", 0, 5, "not a url")).toBeNull()
+    expect(linkSelection("click", 0, 5, "")).toBeNull()
+  })
+
+  it("refuses a selection that can't be a label", () => {
+    expect(linkSelection("click", 2, 2, "https://x.io")).toBeNull()
+    expect(linkSelection("a [b] c", 0, 7, "https://x.io")).toBeNull()
+  })
+})
+
+describe("canLinkSelection", () => {
+  it("is true for selected text that can be a link label", () => {
+    expect(canLinkSelection("hello world", 0, 5)).toBe(true)
+  })
+
+  it("is false for no selection, only spaces, brackets or line breaks", () => {
+    expect(canLinkSelection("hello", 2, 2)).toBe(false)
+    expect(canLinkSelection("a   b", 1, 4)).toBe(false)
+    expect(canLinkSelection("[x]", 0, 3)).toBe(false)
+    expect(canLinkSelection("a\nb", 0, 3)).toBe(false)
   })
 })

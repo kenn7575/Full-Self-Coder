@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   hasMarks,
+  markActive,
   markShortcut,
   parseMarks,
   toggleMark,
@@ -260,5 +261,31 @@ describe("markShortcut", () => {
     expect(markShortcut(key("b", { ctrlKey: true, shiftKey: true }))).toBeNull()
     expect(markShortcut(key("b", { ctrlKey: true, altKey: true }))).toBeNull()
     expect(markShortcut(key("x", { ctrlKey: true }))).toBeNull()
+  })
+})
+
+describe("markActive", () => {
+  it("is true when the selection sits inside the mark", () => {
+    expect(markActive("a **bold** b", 4, 8, "bold")).toBe(true)
+    expect(markActive("a _it_ b", 3, 5, "italic")).toBe(true)
+    expect(markActive("a `x` b", 3, 4, "code")).toBe(true)
+  })
+
+  it("is true when the selection is the whole span, markers included", () => {
+    expect(markActive("a **bold** b", 2, 10, "bold")).toBe(true)
+  })
+
+  it("finds an outer mark from inside another", () => {
+    expect(markActive("**_both_**", 3, 7, "bold")).toBe(true)
+    expect(markActive("**_both_**", 3, 7, "italic")).toBe(true)
+  })
+
+  it("is false for plain text or a different mark", () => {
+    expect(markActive("plain text", 0, 5, "bold")).toBe(false)
+    expect(markActive("a **bold** b", 4, 8, "italic")).toBe(false)
+  })
+
+  it("is false with nothing selected", () => {
+    expect(markActive("a **bold** b", 5, 5, "bold")).toBe(false)
   })
 })
