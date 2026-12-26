@@ -49,7 +49,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 
 ## Sidebar
 
-- [ ] Collapsible sidebar with a keyboard shortcut
+- [x] Collapsible sidebar with a keyboard shortcut (PR #?)
 
 ## Favourites
 
