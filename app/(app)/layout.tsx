@@ -4,6 +4,7 @@ import { UserMenu } from "@/components/auth/user-menu"
 import { UserProvider } from "@/components/auth/user-provider"
 import { NewPageButton } from "@/components/pages/new-page-button"
 import { PageTree } from "@/components/pages/page-tree"
+import { AppSidebar, SidebarToggle } from "@/components/sidebar/app-sidebar"
 import { WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher"
 import { listPagesForWorkspace } from "@/lib/pages"
 import { requireUser } from "@/lib/session"
@@ -38,10 +39,7 @@ export default async function AppLayout({
   return (
     <UserProvider user={user}>
       <div className="flex min-h-svh flex-col md:flex-row">
-        <aside
-          aria-label="Sidebar"
-          className="flex shrink-0 flex-col gap-2 border-b bg-sidebar p-2 text-sidebar-foreground md:sticky md:top-0 md:h-svh md:w-60 md:border-r md:border-b-0"
-        >
+        <AppSidebar>
           <WorkspaceSwitcher
             workspaces={workspaces}
             activeWorkspaceId={activeWorkspaceId}
@@ -51,24 +49,27 @@ export default async function AppLayout({
           <div className="max-h-48 min-h-0 flex-1 overflow-y-auto md:max-h-none">
             <PageTree pages={pages} />
           </div>
-        </aside>
+        </AppSidebar>
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
             <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-6">
-              <nav aria-label="Main" className="flex items-center gap-6">
-                <Link
-                  href="/app"
-                  className="text-sm font-medium tracking-tight"
-                >
-                  next-app
-                </Link>
-                <Link
-                  href="/releases"
-                  className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline"
-                >
-                  Releases
-                </Link>
-              </nav>
+              <div className="flex items-center gap-3">
+                <SidebarToggle />
+                <nav aria-label="Main" className="flex items-center gap-6">
+                  <Link
+                    href="/app"
+                    className="text-sm font-medium tracking-tight"
+                  >
+                    next-app
+                  </Link>
+                  <Link
+                    href="/releases"
+                    className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline"
+                  >
+                    Releases
+                  </Link>
+                </nav>
+              </div>
               <UserMenu />
             </div>
           </header>
