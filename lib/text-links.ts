@@ -1,6 +1,8 @@
 // Links in block text (client-safe). A link lives in the block's plain text
 // as Markdown: [label](url).
 
+import { type TextEdit, trimSelection } from "@/lib/text-edit"
+
 const LINK = /\[([^[\]\n]+)\]\(([^\s()]+)\)/y
 const SCHEME_URL = /^(?:https?:\/\/[^\s()/?#]+[^\s()]*|mailto:[^\s()]+)$/i
 const BARE_DOMAIN = /^[\w-]+(?:\.[\w-]+)+(?:[/?#][^\s()]*)?$/
@@ -55,8 +57,6 @@ export function linkAt(text: string, caret: number): string | null {
   return null
 }
 
-type Edit = { text: string; start: number; end: number }
-
 /**
  * Pasting a full http(s) URL over selected text links the text to it, with
  * the caret after the link. Spaces at the selection's edges stay outside.
@@ -67,7 +67,7 @@ export function pasteLink(
   start: number,
   end: number,
   pasted: string
-): Edit | null {
+): TextEdit | null {
   const url = pasted.trim()
   if (!/^https?:\/\//i.test(url)) return null
   return linkSelection(text, start, end, url)
@@ -75,10 +75,7 @@ export function pasteLink(
 
 /** The selected text's label span (edge spaces dropped), or null. */
 function labelSpan(text: string, start: number, end: number) {
-  let s = start
-  let e = end
-  while (s < e && /\s/.test(text[s])) s++
-  while (e > s && /\s/.test(text[e - 1])) e--
+  const { start: s, end: e } = trimSelection(text, start, end)
   const label = text.slice(s, e)
   if (!label || /[[\]\n]/.test(label)) return null
   return { s, e, label }
@@ -103,7 +100,7 @@ export function linkSelection(
   start: number,
   end: number,
   url: string
-): Edit | null {
+): TextEdit | null {
   const target = url.trim()
   if (!/^[^\s()]+$/.test(target) || !linkHref(target)) return null
   const span = labelSpan(text, start, end)
