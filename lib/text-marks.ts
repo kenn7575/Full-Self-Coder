@@ -2,6 +2,8 @@
 // text as Markdown-style markers: **bold**, _italic_ and `code`. Links are
 // [label](url) (see lib/text-links.ts).
 
+import type { Keystroke } from "@/lib/keystroke"
+import { type TextEdit, trimSelection } from "@/lib/text-edit"
 import { matchLink } from "@/lib/text-links"
 
 export type Mark = "bold" | "italic" | "code"
@@ -96,8 +98,6 @@ export function hasMarks(text: string): boolean {
   return parseMarks(text).some((s) => s.bold || s.italic || s.code || s.href)
 }
 
-type Edit = { text: string; start: number; end: number }
-
 const wrappedBy = (text: string, start: number, end: number, m: string) =>
   text.slice(start - m.length, start) === m &&
   text.slice(end, end + m.length) === m
@@ -122,9 +122,9 @@ export function toggleMark(
   start: number,
   end: number,
   mark: Mark
-): Edit {
+): TextEdit {
   const m = MARKERS[mark]
-  const { s, e } = trimSelection(text, start, end)
+  const { start: s, end: e } = trimSelection(text, start, end)
 
   if (s === e) {
     if (start === end && wrappedBy(text, start, start, m)) {
@@ -151,15 +151,6 @@ export function toggleMark(
   }
 }
 
-/** The non-empty selection `start`..`end` without spaces at its edges. */
-function trimSelection(text: string, start: number, end: number) {
-  let s = start
-  let e = end
-  while (s < e && /\s/.test(text[s])) s++
-  while (e > s && /\s/.test(text[e - 1])) e--
-  return { s, e }
-}
-
 /**
  * The edit taking `mark` off the (trimmed, non-empty) selection `s`..`e`,
  * or null when the selection isn't inside that mark.
@@ -169,7 +160,7 @@ function removeMark(
   s: number,
   e: number,
   mark: Mark
-): Edit | null {
+): TextEdit | null {
   const m = MARKERS[mark]
   const selected = text.slice(s, e)
   // The selection is exactly one marked span, markers included.
@@ -215,8 +206,21 @@ export function markActive(
   end: number,
   mark: Mark
 ): boolean {
-  const { s, e } = trimSelection(text, start, end)
+  const { start: s, end: e } = trimSelection(text, start, end)
   return s < e && removeMark(text, s, e, mark) !== null
+}
+
+/** `markActive` for each mark, e.g. to show which toolbar toggles are on. */
+export function activeMarks(
+  text: string,
+  start: number,
+  end: number
+): Record<Mark, boolean> {
+  return {
+    bold: markActive(text, start, end, "bold"),
+    italic: markActive(text, start, end, "italic"),
+    code: markActive(text, start, end, "code"),
+  }
 }
 
 /** `text` with the markers of every complete `mark` span taken out. */
@@ -245,14 +249,6 @@ function withoutSpans(text: string, mark: Mark): string {
     }
   }
   return out
-}
-
-type Keystroke = {
-  key: string
-  ctrlKey: boolean
-  metaKey: boolean
-  shiftKey: boolean
-  altKey: boolean
 }
 
 /** Ctrl/Cmd+B, I and E toggle bold, italic and inline code. */

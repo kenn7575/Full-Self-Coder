@@ -1,17 +1,11 @@
 // Pure keyboard-navigation helpers for the block editor (client-safe).
 
 import { BLOCK_TEXT_MAX_LENGTH } from "@/lib/block-content"
+import type { Modifiers } from "@/lib/keystroke"
 
 export type Direction = "previous" | "next"
 
 type Caret = { value: string; selectionStart: number; selectionEnd: number }
-
-type Modifiers = {
-  shiftKey: boolean
-  altKey: boolean
-  ctrlKey: boolean
-  metaKey: boolean
-}
 
 /** Modified arrows (selecting, word or line jumps) keep their usual meaning. */
 export function hasModifier(e: Modifiers): boolean {

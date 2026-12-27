@@ -1,15 +1,9 @@
 // Pure sidebar helpers shared by client components (no server-only import).
 
-type ShortcutKey = {
-  key: string
-  ctrlKey: boolean
-  metaKey: boolean
-  shiftKey: boolean
-  altKey: boolean
-}
+import type { Keystroke } from "@/lib/keystroke"
 
 /** Ctrl+\ (Cmd+\ on macOS) shows or hides the sidebar. */
-export function isToggleSidebarShortcut(e: ShortcutKey): boolean {
+export function isToggleSidebarShortcut(e: Keystroke): boolean {
   return e.key === "\\" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey
 }
 

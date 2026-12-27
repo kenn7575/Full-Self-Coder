@@ -4,6 +4,7 @@
 import { insertionIndexAfter } from "@/lib/block-content"
 import type { Direction } from "@/lib/block-navigation"
 import { positionBetween } from "@/lib/block-position"
+import type { Keystroke } from "@/lib/keystroke"
 
 /** Where a dragged block lands relative to the block it is dropped on. */
 export type DropPlacement = "before" | "after"
@@ -92,14 +93,6 @@ export function siblingMoveTarget(
     targetId: target.id,
     placement: direction === "previous" ? "before" : "after",
   }
-}
-
-type Keystroke = {
-  key: string
-  shiftKey: boolean
-  altKey: boolean
-  ctrlKey: boolean
-  metaKey: boolean
 }
 
 /**

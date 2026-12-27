@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  activeMarks,
   hasMarks,
   markActive,
   markShortcut,
@@ -287,5 +288,21 @@ describe("markActive", () => {
 
   it("is false with nothing selected", () => {
     expect(markActive("a **bold** b", 5, 5, "bold")).toBe(false)
+  })
+})
+
+describe("activeMarks", () => {
+  it("says which of the three marks the selection has", () => {
+    expect(activeMarks("**_both_**", 3, 7)).toEqual({
+      bold: true,
+      italic: true,
+      code: false,
+    })
+    expect(activeMarks("a `x` b", 3, 4)).toEqual({ ...plain, code: true })
+  })
+
+  it("is all false for plain text or nothing selected", () => {
+    expect(activeMarks("plain text", 0, 5)).toEqual(plain)
+    expect(activeMarks("a **bold** b", 5, 5)).toEqual(plain)
   })
 })
