@@ -210,6 +210,19 @@ export function markActive(
   return s < e && removeMark(text, s, e, mark) !== null
 }
 
+/** `markActive` for each mark, e.g. to show which toolbar toggles are on. */
+export function activeMarks(
+  text: string,
+  start: number,
+  end: number
+): Record<Mark, boolean> {
+  return {
+    bold: markActive(text, start, end, "bold"),
+    italic: markActive(text, start, end, "italic"),
+    code: markActive(text, start, end, "code"),
+  }
+}
+
 /** `text` with the markers of every complete `mark` span taken out. */
 function withoutSpans(text: string, mark: Mark): string {
   const m = MARKERS[mark]

@@ -77,10 +77,11 @@ import {
   openLinkShortcut,
   pasteLink,
 } from "@/lib/text-links"
+import type { TextEdit } from "@/lib/text-edit"
 import {
+  activeMarks,
   hasMarks,
   type Mark,
-  markActive,
   markShortcut,
   toggleMark,
 } from "@/lib/text-marks"
@@ -233,6 +234,12 @@ export function BlockEditor({
       if (el) fields.current.set(id, el)
       else fields.current.delete(id)
     }
+  }
+
+  /** Block `id`'s text field, or null for a divider or an unmounted block. */
+  function textField(id: string): HTMLTextAreaElement | null {
+    const field = fields.current.get(id)
+    return field instanceof HTMLTextAreaElement ? field : null
   }
 
   function run(action: () => Promise<void>) {
@@ -422,16 +429,10 @@ export function BlockEditor({
       setFocus({ id: above.id, caret: "end" })
       return true
     }
-    const aboveField = fields.current.get(above.id)
-    const aboveText =
-      aboveField instanceof HTMLTextAreaElement
-        ? aboveField.value
-        : above.content
-    const merged = mergeTexts(aboveText, text)
+    const aboveField = textField(above.id)
+    const merged = mergeTexts(aboveField?.value ?? above.content, text)
     if (!merged) return false
-    if (aboveField instanceof HTMLTextAreaElement) {
-      aboveField.value = merged.text
-    }
+    if (aboveField) aboveField.value = merged.text
     cancelPendingSave(above.id)
     cancelPendingSave(block.id)
     saved.current.set(above.id, merged.text)
@@ -470,20 +471,32 @@ export function BlockEditor({
     run(() => deleteBlockAction(id))
   }
 
-  /** Ctrl/Cmd+B, I or E: turns `mark` on or off for the selected text. */
-  function applyMark(id: string, field: HTMLTextAreaElement, mark: Mark) {
-    const edit = toggleMark(
-      field.value,
-      field.selectionStart,
-      field.selectionEnd,
-      mark
-    )
-    if (edit.text.length > BLOCK_TEXT_MAX_LENGTH) return
+  /**
+   * Puts `edit` (a formatting change to the selection) into block `id`'s
+   * field and saves it behind. False when there is no edit or the text
+   * would grow past the limit, so nothing changed.
+   */
+  function applyFieldEdit(
+    id: string,
+    field: HTMLTextAreaElement,
+    edit: TextEdit | null
+  ): boolean {
+    if (!edit || edit.text.length > BLOCK_TEXT_MAX_LENGTH) return false
     setSlash(null)
     field.value = edit.text
     field.setSelectionRange(edit.start, edit.end)
     scheduleSave(id, edit.text)
     trackSelection(id, field)
+    return true
+  }
+
+  /** Ctrl/Cmd+B, I or E: turns `mark` on or off for the selected text. */
+  function applyMark(id: string, field: HTMLTextAreaElement, mark: Mark) {
+    applyFieldEdit(
+      id,
+      field,
+      toggleMark(field.value, field.selectionStart, field.selectionEnd, mark)
+    )
   }
 
   /**
@@ -519,8 +532,8 @@ export function BlockEditor({
 
   /** The toolbar's link button: links the selection to `url` if it can. */
   function applyToolbarLink(id: string, url: string): boolean {
-    const field = fields.current.get(id)
-    if (!(field instanceof HTMLTextAreaElement)) return false
+    const field = textField(id)
+    if (!field) return false
     const edit = linkSelection(
       field.value,
       field.selectionStart,
@@ -538,8 +551,8 @@ export function BlockEditor({
 
   /** Puts focus back in block `id`'s field, keeping what it had selected. */
   function refocusField(id: string) {
-    const field = fields.current.get(id)
-    if (!(field instanceof HTMLTextAreaElement)) return
+    const field = textField(id)
+    if (!field) return
     field.focus()
     trackSelection(id, field)
   }
@@ -556,19 +569,11 @@ export function BlockEditor({
     field: HTMLTextAreaElement,
     pasted: string
   ): boolean {
-    const edit = pasteLink(
-      field.value,
-      field.selectionStart,
-      field.selectionEnd,
-      pasted
+    return applyFieldEdit(
+      id,
+      field,
+      pasteLink(field.value, field.selectionStart, field.selectionEnd, pasted)
     )
-    if (!edit || edit.text.length > BLOCK_TEXT_MAX_LENGTH) return false
-    setSlash(null)
-    field.value = edit.text
-    field.setSelectionRange(edit.start, edit.end)
-    scheduleSave(id, edit.text)
-    trackSelection(id, field)
-    return true
   }
 
   /**
@@ -1090,34 +1095,19 @@ export function BlockEditor({
                 // Each Ctrl/Cmd+K remounts it asking for a URL.
                 key={selected.linkRequest ?? 0}
                 startLinking={(selected.linkRequest ?? 0) > 0}
-                active={{
-                  bold: markActive(
-                    selected.text,
-                    selected.start,
-                    selected.end,
-                    "bold"
-                  ),
-                  italic: markActive(
-                    selected.text,
-                    selected.start,
-                    selected.end,
-                    "italic"
-                  ),
-                  code: markActive(
-                    selected.text,
-                    selected.start,
-                    selected.end,
-                    "code"
-                  ),
-                }}
+                active={activeMarks(
+                  selected.text,
+                  selected.start,
+                  selected.end
+                )}
                 canLink={canLinkSelection(
                   selected.text,
                   selected.start,
                   selected.end
                 )}
                 onMark={(mark) => {
-                  const field = fields.current.get(block.id)
-                  if (!(field instanceof HTMLTextAreaElement)) return
+                  const field = textField(block.id)
+                  if (!field) return
                   field.focus()
                   applyMark(block.id, field, mark)
                 }}
@@ -1137,10 +1127,8 @@ export function BlockEditor({
               highlight={slash.highlight}
               onHighlight={(highlight) => setSlash({ ...slash, highlight })}
               onPick={(type) => {
-                const field = fields.current.get(block.id)
-                if (field instanceof HTMLTextAreaElement) {
-                  pickFromSlashMenu(block, field, type)
-                }
+                const field = textField(block.id)
+                if (field) pickFromSlashMenu(block, field, type)
               }}
             />
           )}
