@@ -2,6 +2,7 @@
 // text as Markdown-style markers: **bold**, _italic_ and `code`. Links are
 // [label](url) (see lib/text-links.ts).
 
+import type { Keystroke } from "@/lib/keystroke"
 import { type TextEdit, trimSelection } from "@/lib/text-edit"
 import { matchLink } from "@/lib/text-links"
 
@@ -235,14 +236,6 @@ function withoutSpans(text: string, mark: Mark): string {
     }
   }
   return out
-}
-
-type Keystroke = {
-  key: string
-  ctrlKey: boolean
-  metaKey: boolean
-  shiftKey: boolean
-  altKey: boolean
 }
 
 /** Ctrl/Cmd+B, I and E toggle bold, italic and inline code. */

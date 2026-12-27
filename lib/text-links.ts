@@ -1,6 +1,7 @@
 // Links in block text (client-safe). A link lives in the block's plain text
 // as Markdown: [label](url).
 
+import type { Keystroke } from "@/lib/keystroke"
 import { type TextEdit, trimSelection } from "@/lib/text-edit"
 
 const LINK = /\[([^[\]\n]+)\]\(([^\s()]+)\)/y
@@ -112,14 +113,6 @@ export function linkSelection(
     start: caret,
     end: caret,
   }
-}
-
-type Keystroke = {
-  key: string
-  ctrlKey: boolean
-  metaKey: boolean
-  shiftKey: boolean
-  altKey: boolean
 }
 
 /** Ctrl/Cmd+K asks for a URL to link the selected text to. */
