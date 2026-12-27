@@ -82,6 +82,7 @@ Protected paths are listed in `.github/protected-paths.json`, which is authorita
 - Migrations run only on Vercel production builds (`scripts/vercel-build.mjs`).
 - Data modules in `lib/` import `server-only`; put pure helpers that client components also need in a separate module without it (e.g. `lib/page-title.ts`).
 - Server Actions check id arguments with `isId` from `lib/action-input.ts` before use.
+- Keyboard-shortcut helpers take `Keystroke` from `lib/keystroke.ts`; text edits around a selection return `TextEdit` from `lib/text-edit.ts`.
 - Test sign-in is enabled only when `E2E_AUTH_ENABLED==="true" && !VERCEL`.
 
 ## Testing expectations
