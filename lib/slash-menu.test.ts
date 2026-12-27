@@ -115,6 +115,7 @@ describe("filterSlashMenuItems", () => {
     expect(labels("hr")).toEqual(["Divider"])
     expect(labels("ul")).toEqual(["Bulleted list"])
     expect(labels("ol")).toEqual(["Numbered list"])
+    expect(labels("snippet")).toEqual(["Code"])
   })
 
   it("returns nothing when no item matches", () => {

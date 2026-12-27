@@ -25,6 +25,7 @@ export const BLOCK_TYPES = [
   "quote",
   "callout",
   "divider",
+  "code",
 ] as const
 
 export type BlockType = (typeof BLOCK_TYPES)[number]
@@ -58,7 +59,8 @@ export function headingShortcut(
  * Every markdown shortcut typed at the very start of a block: "#" to "###"
  * for headings, "-" or "*" for a bulleted list, "1." or "1)" for a numbered
  * list, "[]" or "[ ]" for a to-do, ">" for a toggle, '"' for a quote, "!"
- * for a callout, each followed by a space; and "---" alone for a divider.
+ * for a callout, each followed by a space; "---" alone for a divider; and
+ * "```" (no space needed) for a code block.
  * Returns the new type and the text without the marker, or null.
  */
 export function markdownShortcut(
@@ -83,6 +85,7 @@ export function markdownShortcut(
   if (/^["“] /.test(value)) return { type: "quote", text: value.slice(2) }
   if (value.startsWith("! ")) return { type: "callout", text: value.slice(2) }
   if (value === "---") return { type: "divider", text: "" }
+  if (value.startsWith("```")) return { type: "code", text: value.slice(3) }
   return null
 }
 

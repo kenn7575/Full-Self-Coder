@@ -58,7 +58,7 @@ test("typing after / filters the slash menu", async ({ page }) => {
   await expect(options).toHaveCount(1)
   await page.keyboard.press("Backspace")
   await page.keyboard.press("Backspace")
-  await expect(options).toHaveCount(11)
+  await expect(options).toHaveCount(12)
 
   // Escape closes the menu and keeps what was typed.
   await page.keyboard.type("call")

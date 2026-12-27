@@ -22,7 +22,7 @@ test("/ opens a menu of block types that turns the block into one", async ({
   // the first one highlighted, while focus stays in the block.
   await page.keyboard.type("/")
   await expect(menu).toBeVisible()
-  await expect(menu.getByRole("option")).toHaveCount(11)
+  await expect(menu.getByRole("option")).toHaveCount(12)
   await expect(menu.getByRole("option", { name: /^Text/ })).toHaveAttribute(
     "aria-selected",
     "true"

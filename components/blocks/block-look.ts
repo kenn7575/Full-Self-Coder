@@ -45,6 +45,14 @@ export function blockLook(type: string, listNumber?: number): BlockLook {
       rowClassName: "rounded-md bg-muted px-2 py-1.5",
     }
   }
+  if (type === "code") {
+    return {
+      label: "Code",
+      placeholder: "Code",
+      className: "rounded-md bg-muted px-3 py-2 font-mono text-sm",
+      marker: null,
+    }
+  }
   if (type === "divider") {
     return { label: "Divider", placeholder: "", className: "", marker: null }
   }
@@ -90,7 +98,7 @@ export function blockLook(type: string, listNumber?: number): BlockLook {
       return {
         label: "Text block",
         placeholder:
-          'Type something… (# heading, - list, [] to-do, > toggle, " quote, ! callout, --- divider)',
+          'Type something… (# heading, - list, [] to-do, > toggle, " quote, ! callout, ``` code, --- divider)',
         className: "",
         marker: null,
       }

@@ -85,6 +85,13 @@ export const SLASH_MENU_ITEMS: readonly SlashMenuItem[] = [
     keywords: ["note", "tip", "info"],
   },
   {
+    type: "code",
+    label: "Code",
+    description: "Write a code snippet.",
+    shortcut: "```",
+    keywords: ["snippet", "monospace", "pre"],
+  },
+  {
     type: "divider",
     label: "Divider",
     description: "Visually divide blocks.",
