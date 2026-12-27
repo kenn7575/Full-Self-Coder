@@ -7,7 +7,7 @@ describe("blockLook", () => {
     expect(blockLook("text")).toEqual({
       label: "Text block",
       placeholder:
-        'Type something… (# heading, - list, [] to-do, > toggle, " quote, ! callout, --- divider)',
+        'Type something… (# heading, - list, [] to-do, > toggle, " quote, ! callout, ``` code, --- divider)',
       className: "",
       marker: null,
     })
@@ -38,6 +38,15 @@ describe("blockLook", () => {
       className: "",
       marker: "💡",
       rowClassName: "rounded-md bg-muted px-2 py-1.5",
+    })
+  })
+
+  it("sets code in a monospace font on a tinted box", () => {
+    expect(blockLook("code")).toEqual({
+      label: "Code",
+      placeholder: "Code",
+      className: "rounded-md bg-muted px-3 py-2 font-mono text-sm",
+      marker: null,
     })
   })
 

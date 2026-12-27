@@ -167,6 +167,9 @@ const fieldClass =
  * text; a block that isn't being edited shows the formatting instead.
  * Selecting text floats a toolbar above the block with the same three marks
  * and a link button that asks for a URL (Ctrl/Cmd+K from the keyboard).
+ * "```" at the start of a text block turns it into a code block: Enter and
+ * Shift+Enter add lines inside it, Ctrl/Cmd+Enter starts a text block below,
+ * and its text is kept as typed (no slash menu, marks, links or spellcheck).
  */
 export function BlockEditor({
   pageId,
@@ -803,7 +806,10 @@ export function BlockEditor({
     const menuOpen = slash?.blockId === block.id
     const menuItems = menuOpen ? filterSlashMenuItems(slash.query) : []
     // Out of editing, marked-up text shows formatted over its (hidden) text.
-    const showMarks = editingId !== block.id && hasMarks(block.content)
+    // Code is shown exactly as typed: no slash menu, marks or links.
+    const isCode = block.type === "code"
+    const showMarks =
+      !isCode && editingId !== block.id && hasMarks(block.content)
     const selected = selection?.blockId === block.id ? selection : null
     return (
       <div key={block.id} {...blockProps}>
@@ -840,6 +846,9 @@ export function BlockEditor({
               maxLength={BLOCK_TEXT_MAX_LENGTH}
               rows={1}
               placeholder={look.placeholder}
+              spellCheck={isCode ? false : undefined}
+              autoCapitalize={isCode ? "off" : undefined}
+              autoCorrect={isCode ? "off" : undefined}
               className={cn(
                 fieldClass,
                 "min-w-0 flex-1",
@@ -872,7 +881,7 @@ export function BlockEditor({
                     // A new filter highlights its first match.
                     setSlash({ ...slash, query, highlight: 0 })
                   }
-                } else {
+                } else if (!isCode) {
                   const index = slashJustTyped(field.value, caret)
                   if (index !== null) {
                     setSlash({
@@ -902,7 +911,10 @@ export function BlockEditor({
               }}
               onPaste={(e) => {
                 const pasted = e.clipboardData.getData("text/plain")
-                if (applyPastedLink(block.id, e.currentTarget, pasted)) {
+                if (
+                  !isCode &&
+                  applyPastedLink(block.id, e.currentTarget, pasted)
+                ) {
                   e.preventDefault()
                 }
               }}
@@ -925,7 +937,7 @@ export function BlockEditor({
                   moveBlockStep(block.id, step, field.selectionStart)
                   return
                 }
-                const mark = markShortcut(e)
+                const mark = isCode ? null : markShortcut(e)
                 if (mark) {
                   e.preventDefault()
                   applyMark(block.id, field, mark)
@@ -933,13 +945,14 @@ export function BlockEditor({
                 }
                 if (
                   !menuOpen &&
+                  !isCode &&
                   linkShortcut(e) &&
                   requestLink(block.id, field)
                 ) {
                   e.preventDefault()
                   return
                 }
-                if (openLinkShortcut(e)) {
+                if (!isCode && openLinkShortcut(e)) {
                   // Alt+Enter in a link opens it; elsewhere it's a plain Enter.
                   const href =
                     field.selectionStart === field.selectionEnd
@@ -1006,6 +1019,14 @@ export function BlockEditor({
                         focusBeside(block.id, direction)
                       }
                     })
+                  }
+                } else if (e.key === "Enter" && isCode) {
+                  // Enter and Shift+Enter fall through to the browser, which
+                  // adds a line inside the code; Ctrl/Cmd+Enter leaves it.
+                  if (e.ctrlKey || e.metaKey) {
+                    e.preventDefault()
+                    save(block.id, field.value)
+                    addBlockAfter(block.id)
                   }
                 } else if (
                   e.key === "Enter" &&
@@ -1090,7 +1111,7 @@ export function BlockEditor({
                 <MarkedText text={block.content} />
               </div>
             )}
-            {selected && !menuOpen && (
+            {selected && !menuOpen && !isCode && (
               <SelectionToolbar
                 // Each Ctrl/Cmd+K remounts it asking for a URL.
                 key={selected.linkRequest ?? 0}

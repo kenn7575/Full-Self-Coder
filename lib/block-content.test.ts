@@ -57,6 +57,7 @@ describe("isBlockType", () => {
       "quote",
       "callout",
       "divider",
+      "code",
     ]) {
       expect(isBlockType(type)).toBe(true)
     }
@@ -164,9 +165,20 @@ describe("markdownShortcut", () => {
     expect(markdownShortcut("---")).toEqual({ type: "divider", text: "" })
   })
 
+  it("turns a leading ``` into a code block, keeping what follows", () => {
+    expect(markdownShortcut("```")).toEqual({ type: "code", text: "" })
+    expect(markdownShortcut("```const x = 1")).toEqual({
+      type: "code",
+      text: "const x = 1",
+    })
+  })
+
   it("ignores text without a shortcut", () => {
     for (const value of [
       "--",
+      "``",
+      " ```",
+      "a```",
       "----",
       "--- ",
       "---x",
