@@ -34,22 +34,22 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 ## Slash menu
 
 - [x] Slash menu opens on `/` and lists block types (PR #35)
-- [x] Filter slash menu items by typing (PR #?)
+- [x] Filter slash menu items by typing (PR #37)
 
 ## Drag-and-drop blocks
 
-- [x] Drag handle to reorder blocks within a page (PR #?)
-- [x] Keyboard shortcut to move a block up or down (PR #?)
+- [x] Drag handle to reorder blocks within a page (PR #38)
+- [x] Keyboard shortcut to move a block up or down (PR #39)
 
 ## Rich text
 
-- [x] Bold, italic and inline code marks with shortcuts (PR #?)
-- [x] Links in text (PR #?)
-- [x] Floating toolbar on text selection (PR #?)
+- [x] Bold, italic and inline code marks with shortcuts (PR #40)
+- [x] Links in text (PR #41)
+- [x] Floating toolbar on text selection (PR #42)
 
 ## Sidebar
 
-- [x] Collapsible sidebar with a keyboard shortcut (PR #?)
+- [x] Collapsible sidebar with a keyboard shortcut (PR #44)
 
 ## Favourites
 
