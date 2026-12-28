@@ -2,10 +2,12 @@ import Link from "next/link"
 
 import { UserMenu } from "@/components/auth/user-menu"
 import { UserProvider } from "@/components/auth/user-provider"
+import { FavouritesList } from "@/components/pages/favourites-list"
 import { NewPageButton } from "@/components/pages/new-page-button"
 import { PageTree } from "@/components/pages/page-tree"
 import { AppSidebar, SidebarToggle } from "@/components/sidebar/app-sidebar"
 import { WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher"
+import { listFavouritePages } from "@/lib/favourites"
 import { listPagesForWorkspace } from "@/lib/pages"
 import { requireUser } from "@/lib/session"
 import {
@@ -32,9 +34,12 @@ export default async function AppLayout({
   const { workspaces, activeWorkspaceId } = await getWorkspaceSwitcherState(
     user.id
   )
-  const pages = activeWorkspaceId
-    ? await listPagesForWorkspace(user.id, activeWorkspaceId)
-    : []
+  const [pages, favourites] = activeWorkspaceId
+    ? await Promise.all([
+        listPagesForWorkspace(user.id, activeWorkspaceId),
+        listFavouritePages(user.id, activeWorkspaceId),
+      ])
+    : [[], []]
 
   return (
     <UserProvider user={user}>
@@ -46,7 +51,8 @@ export default async function AppLayout({
           />
           <NewPageButton />
           {/* Capped on small screens, where the sidebar stacks above the page. */}
-          <div className="max-h-48 min-h-0 flex-1 overflow-y-auto md:max-h-none">
+          <div className="flex max-h-48 min-h-0 flex-1 flex-col gap-4 overflow-y-auto md:max-h-none">
+            <FavouritesList pages={favourites} />
             <PageTree pages={pages} />
           </div>
         </AppSidebar>

@@ -25,6 +25,7 @@ model User {
   memberships       WorkspaceMember[]
   personalWorkspace Workspace?        @relation("PersonalWorkspace")
   createdPages      Page[]            @relation("PageCreator")
+  favourites        PageFavourite[]
 
   @@unique([email])
   @@map("user")
@@ -126,6 +127,7 @@ model Page {
   parent      Page?     @relation("PageChildren", fields: [parentId], references: [id], onDelete: Cascade)
   children    Page[]    @relation("PageChildren")
   blocks      Block[]
+  favourites  PageFavourite[]
   // Who created the page; set to null if that user is deleted.
   createdById String?
   createdBy   User?     @relation("PageCreator", fields: [createdById], references: [id], onDelete: SetNull)
@@ -164,4 +166,19 @@ model Block {
   @@index([pageId, position])
   @@index([parentId])
   @@map("block")
+}
+
+// A page a user has favourited. Favourites are personal: each user has their
+// own list, shown in the sidebar for the page's workspace.
+model PageFavourite {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pageId    String
+  page      Page     @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, pageId])
+  @@index([pageId])
+  @@map("page_favourite")
 }

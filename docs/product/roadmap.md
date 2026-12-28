@@ -53,7 +53,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 
 ## Favourites
 
-- [ ] Favourite a page and list favourites in the sidebar
+- [x] Favourite a page and list favourites in the sidebar (PR #?)
 
 ## Trash
 
