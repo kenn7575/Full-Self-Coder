@@ -1,10 +1,12 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
+import { FavouriteToggle } from "@/components/pages/favourite-toggle"
 import { PageBreadcrumbs } from "@/components/pages/page-breadcrumbs"
 import { PageBody } from "@/components/pages/page-body"
 import { PageMenu } from "@/components/pages/page-menu"
 import { listBlocksForPage } from "@/lib/blocks"
+import { isPageFavourite } from "@/lib/favourites"
 import { displayPageTitle, PAGE_TITLE_MAX_LENGTH } from "@/lib/page-title"
 import { pageAncestors, pageMoveTargets } from "@/lib/page-tree"
 import { getPageForUser, listPagesForWorkspace } from "@/lib/pages"
@@ -31,9 +33,10 @@ export default async function PageView({
   const { pageId } = await params
   const { user, page } = await loadPage(pageId)
   // The page's own workspace, which may not be the active one.
-  const [workspacePages, blocks] = await Promise.all([
+  const [workspacePages, blocks, favourite] = await Promise.all([
     listPagesForWorkspace(user.id, page.workspaceId),
     listBlocksForPage(user.id, page.id),
+    isPageFavourite(user.id, page.id),
   ])
   const ancestors = pageAncestors(workspacePages, page.id)
   const parentId =
@@ -44,11 +47,14 @@ export default async function PageView({
     <article className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-4">
         <PageBreadcrumbs ancestors={ancestors} page={page} />
-        <PageMenu
-          pageId={page.id}
-          parentId={parentId}
-          moveTargets={moveTargets}
-        />
+        <div className="flex shrink-0 items-center gap-1">
+          <FavouriteToggle pageId={page.id} favourite={favourite} />
+          <PageMenu
+            pageId={page.id}
+            parentId={parentId}
+            moveTargets={moveTargets}
+          />
+        </div>
       </div>
       {/* Keyed so opening another page resets the editor's block state. */}
       <PageBody
