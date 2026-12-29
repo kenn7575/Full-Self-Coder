@@ -39,13 +39,15 @@ test("create a sub-page under a page and see it nested in the tree", async ({
   await expect(childLink).toHaveAttribute("aria-current", "page")
   await expect(childLink).toHaveAttribute("href", childUrl)
 
-  // Deleting the parent deletes its sub-page too.
+  // Trashing the parent trashes its sub-page too.
   await page.goto(parentUrl)
   await page.getByRole("button", { name: "Page actions" }).click()
-  await page.getByRole("menuitem", { name: "Delete page" }).click()
-  const dialog = page.getByRole("alertdialog", { name: "Delete this page?" })
+  await page.getByRole("menuitem", { name: "Move to trash" }).click()
+  const dialog = page.getByRole("alertdialog", {
+    name: "Move this page to trash?",
+  })
   await expect(dialog).toContainText("sub-pages")
-  await dialog.getByRole("button", { name: "Delete" }).click()
+  await dialog.getByRole("button", { name: "Move to trash" }).click()
   await expect(page).toHaveURL(/\/app$/)
   await expect(tree.getByRole("link", { name: parentTitle })).toHaveCount(0)
   await expect(tree.getByRole("link", { name: childTitle })).toHaveCount(0)

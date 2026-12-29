@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test"
 
 test.use({ storageState: "e2e/.auth/user.json" })
 
-test("create, rename and delete a page", async ({ page }) => {
+test("create, rename and trash a page", async ({ page }) => {
   const title = `Meeting notes ${Date.now()}`
 
   await page.goto("/app")
@@ -25,20 +25,22 @@ test("create, rename and delete a page", async ({ page }) => {
 
   // The new title persists across reloads.
   await page.reload()
-  await expect(
-    page.getByRole("textbox", { name: "Page title" })
-  ).toHaveValue(title)
+  await expect(page.getByRole("textbox", { name: "Page title" })).toHaveValue(
+    title
+  )
 
-  // Delete it from the page menu, confirming in a dialog.
+  // Move it to trash from the page menu, confirming in a dialog.
   await page.getByRole("button", { name: "Page actions" }).click()
-  await page.getByRole("menuitem", { name: "Delete page" }).click()
-  const dialog = page.getByRole("alertdialog", { name: "Delete this page?" })
+  await page.getByRole("menuitem", { name: "Move to trash" }).click()
+  const dialog = page.getByRole("alertdialog", {
+    name: "Move this page to trash?",
+  })
   await expect(dialog).toBeVisible()
-  await dialog.getByRole("button", { name: "Delete" }).click()
+  await dialog.getByRole("button", { name: "Move to trash" }).click()
 
   await expect(page).toHaveURL(/\/app$/)
 
-  // The deleted page is gone.
+  // The trashed page is gone.
   const response = await page.goto(pageUrl)
   expect(response?.status()).toBe(404)
 })

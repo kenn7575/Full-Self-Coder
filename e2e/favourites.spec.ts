@@ -62,14 +62,14 @@ test("favourite a page, open it from the sidebar and unfavourite it", async ({
     sidebar.getByRole("link", { name: `${title} renamed`, exact: true })
   ).toHaveCount(1)
 
-  // Favourite again, then deleting the page drops it from favourites.
+  // Favourite again, then trashing the page drops it from favourites.
   await star.click()
   await expect(star).toHaveAttribute("aria-pressed", "true")
   await page.getByRole("button", { name: "Page actions" }).click()
-  await page.getByRole("menuitem", { name: "Delete page" }).click()
+  await page.getByRole("menuitem", { name: "Move to trash" }).click()
   await page
-    .getByRole("alertdialog", { name: "Delete this page?" })
-    .getByRole("button", { name: "Delete" })
+    .getByRole("alertdialog", { name: "Move this page to trash?" })
+    .getByRole("button", { name: "Move to trash" })
     .click()
   await expect(page).toHaveURL(/\/app$/)
   await expect(

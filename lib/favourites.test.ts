@@ -26,7 +26,10 @@ import {
   setPageFavourite,
 } from "./favourites"
 
-const memberOf = { workspace: { members: { some: { userId: "u1" } } } }
+const memberOf = {
+  trashedAt: null,
+  workspace: { members: { some: { userId: "u1" } } },
+}
 
 beforeEach(() => {
   pageFindFirst.mockReset()

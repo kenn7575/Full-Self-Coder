@@ -10,7 +10,7 @@ import { useState, useTransition } from "react"
 
 import {
   createSubPageAction,
-  deletePageAction,
+  trashPageAction,
   movePageAction,
 } from "@/app/(app)/page-actions"
 import {
@@ -44,7 +44,7 @@ const TOP_LEVEL = ""
 
 /**
  * "…" menu on a page: "Add sub-page", "Move to" (the top level, or any page
- * that isn't this page or nested under it) and a confirmed "Delete page".
+ * that isn't this page or nested under it) and a confirmed "Move to trash".
  */
 export function PageMenu({
   pageId,
@@ -75,9 +75,9 @@ export function PageMenu({
     })
   }
 
-  function onDelete() {
+  function onTrash() {
     startTransition(async () => {
-      await deletePageAction(pageId)
+      await trashPageAction(pageId)
     })
   }
 
@@ -139,7 +139,7 @@ export function PageMenu({
               onClick={() => setConfirmOpen(true)}
             >
               <Trash2Icon />
-              Delete page
+              Move to trash
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
@@ -147,10 +147,10 @@ export function PageMenu({
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this page?</AlertDialogTitle>
+            <AlertDialogTitle>Move this page to trash?</AlertDialogTitle>
             <AlertDialogDescription>
-              The page and its sub-pages are permanently deleted for everyone
-              in this workspace.
+              The page and its sub-pages are hidden for everyone in this
+              workspace. Nothing is deleted: they stay in the trash.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -158,9 +158,9 @@ export function PageMenu({
             <Button
               variant="destructive"
               disabled={isPending}
-              onClick={onDelete}
+              onClick={onTrash}
             >
-              Delete
+              Move to trash
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

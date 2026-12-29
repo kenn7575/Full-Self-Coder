@@ -5,7 +5,7 @@ const getWorkspaceSwitcherState = vi.fn()
 const createPage = vi.fn()
 const createSubPage = vi.fn()
 const renamePage = vi.fn()
-const deletePage = vi.fn()
+const trashPage = vi.fn()
 const movePage = vi.fn()
 const refresh = vi.fn()
 const redirect = vi.fn()
@@ -23,7 +23,7 @@ vi.mock("@/lib/pages", () => ({
   createPage: (...args: unknown[]) => createPage(...args),
   createSubPage: (...args: unknown[]) => createSubPage(...args),
   renamePage: (...args: unknown[]) => renamePage(...args),
-  deletePage: (...args: unknown[]) => deletePage(...args),
+  trashPage: (...args: unknown[]) => trashPage(...args),
   movePage: (...args: unknown[]) => movePage(...args),
 }))
 
@@ -38,7 +38,7 @@ vi.mock("next/navigation", () => ({
 import {
   createPageAction,
   createSubPageAction,
-  deletePageAction,
+  trashPageAction,
   movePageAction,
   renamePageAction,
 } from "./page-actions"
@@ -52,7 +52,7 @@ beforeEach(() => {
   createPage.mockReset()
   createSubPage.mockReset()
   renamePage.mockReset()
-  deletePage.mockReset()
+  trashPage.mockReset()
   movePage.mockReset()
   refresh.mockReset()
   redirect.mockReset()
@@ -210,34 +210,34 @@ describe("movePageAction", () => {
   })
 })
 
-describe("deletePageAction", () => {
-  it("deletes the page and returns to the dashboard", async () => {
-    deletePage.mockResolvedValue(true)
+describe("trashPageAction", () => {
+  it("moves the page to trash and returns to the dashboard", async () => {
+    trashPage.mockResolvedValue(true)
 
-    await deletePageAction("p1")
+    await trashPageAction("p1")
 
-    expect(deletePage).toHaveBeenCalledWith("u1", "p1")
+    expect(trashPage).toHaveBeenCalledWith("u1", "p1")
     expect(redirect).toHaveBeenCalledWith("/app")
   })
 
   it("refreshes so the sidebar page tree drops the page", async () => {
-    deletePage.mockResolvedValue(true)
+    trashPage.mockResolvedValue(true)
 
-    await deletePageAction("p1")
+    await trashPageAction("p1")
 
     expect(refresh).toHaveBeenCalledOnce()
   })
 
   it("rejects a page the user cannot see", async () => {
-    deletePage.mockResolvedValue(false)
-    await expect(deletePageAction("p1")).rejects.toThrow("Page not found")
+    trashPage.mockResolvedValue(false)
+    await expect(trashPageAction("p1")).rejects.toThrow("Page not found")
     expect(redirect).not.toHaveBeenCalled()
   })
 
   it("rejects a non-string id without touching the database", async () => {
-    await expect(deletePageAction(null as unknown as string)).rejects.toThrow(
+    await expect(trashPageAction(null as unknown as string)).rejects.toThrow(
       "Page not found"
     )
-    expect(deletePage).not.toHaveBeenCalled()
+    expect(trashPage).not.toHaveBeenCalled()
   })
 })

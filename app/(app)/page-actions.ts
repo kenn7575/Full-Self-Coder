@@ -8,9 +8,9 @@ import { parsePageTitle } from "@/lib/page-title"
 import {
   createPage,
   createSubPage,
-  deletePage,
   movePage,
   renamePage,
+  trashPage,
 } from "@/lib/pages"
 import { requireUser } from "@/lib/session"
 import { getWorkspaceSwitcherState } from "@/lib/workspaces"
@@ -85,12 +85,15 @@ export async function movePageAction(
   return {}
 }
 
-/** Deletes a page the user can see and returns to the dashboard. */
-export async function deletePageAction(pageId: string) {
+/**
+ * Moves a page the user can see (and its sub-pages) to trash and returns to
+ * the dashboard.
+ */
+export async function trashPageAction(pageId: string) {
   const user = await requireUser()
   if (!isId(pageId)) throw new Error("Page not found")
-  const deleted = await deletePage(user.id, pageId)
-  if (!deleted) throw new Error("Page not found")
+  const trashed = await trashPage(user.id, pageId)
+  if (!trashed) throw new Error("Page not found")
   // Refresh the shared layout so the sidebar page tree drops the page.
   refresh()
   redirect("/app")

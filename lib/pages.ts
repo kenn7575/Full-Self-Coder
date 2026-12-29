@@ -9,9 +9,12 @@ export type PageSummary = {
   parentId: string | null
 }
 
-/** Restricts a page query to workspaces the user is a member of. */
+/**
+ * Restricts a page query to live (not trashed) pages in workspaces the user
+ * is a member of.
+ */
 export function pageVisibleTo(userId: string) {
-  return { workspace: { members: { some: { userId } } } }
+  return { trashedAt: null, workspace: { members: { some: { userId } } } }
 }
 
 /**
@@ -102,10 +105,7 @@ export async function movePage(
   if (parentId !== null) {
     if (parentId === page.id) return "invalid-parent"
     // The user can see the page, so they are a member of its workspace.
-    const workspacePages = await prisma.page.findMany({
-      where: { workspaceId: page.workspaceId },
-      select: { id: true, parentId: true },
-    })
+    const workspacePages = await liveWorkspacePages(page.workspaceId)
     if (!workspacePages.some((p) => p.id === parentId)) return "invalid-parent"
     if (pageDescendantIds(workspacePages, page.id).has(parentId)) {
       return "invalid-parent"
@@ -118,13 +118,33 @@ export async function movePage(
   return count > 0 ? "moved" : "not-found"
 }
 
-/** Deletes a page the user can see. Returns false if it isn't visible. */
-export async function deletePage(
+/** Ids and parents of every live page in a workspace. */
+function liveWorkspacePages(workspaceId: string) {
+  return prisma.page.findMany({
+    where: { workspaceId, trashedAt: null },
+    select: { id: true, parentId: true },
+  })
+}
+
+/**
+ * Moves a page the user can see, and every live page nested under it, to
+ * trash. They all share one `trashedAt` so they can be restored together.
+ * Nothing is deleted. Returns false if the page isn't visible.
+ */
+export async function trashPage(
   userId: string,
   pageId: string
 ): Promise<boolean> {
-  const { count } = await prisma.page.deleteMany({
+  const page = await prisma.page.findFirst({
     where: { id: pageId, ...pageVisibleTo(userId) },
+    select: { id: true, workspaceId: true },
+  })
+  if (!page) return false
+  const workspacePages = await liveWorkspacePages(page.workspaceId)
+  const ids = [page.id, ...pageDescendantIds(workspacePages, page.id)]
+  const { count } = await prisma.page.updateMany({
+    where: { id: { in: ids }, trashedAt: null },
+    data: { trashedAt: new Date() },
   })
   return count > 0
 }

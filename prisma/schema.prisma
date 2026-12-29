@@ -131,6 +131,10 @@ model Page {
   // Who created the page; set to null if that user is deleted.
   createdById String?
   createdBy   User?     @relation("PageCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  // When the page was moved to trash; null for a live page. Trashing a page
+  // trashes its sub-pages with the same timestamp. Trashed pages are hidden
+  // everywhere except the trash.
+  trashedAt   DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
