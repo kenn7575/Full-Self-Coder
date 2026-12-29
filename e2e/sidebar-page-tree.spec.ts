@@ -36,10 +36,10 @@ test("sidebar page tree lists, links and tracks the workspace's pages", async ({
 
   // Deleting the page removes it from the tree.
   await page.getByRole("button", { name: "Page actions" }).click()
-  await page.getByRole("menuitem", { name: "Delete page" }).click()
+  await page.getByRole("menuitem", { name: "Move to trash" }).click()
   await page
-    .getByRole("alertdialog", { name: "Delete this page?" })
-    .getByRole("button", { name: "Delete" })
+    .getByRole("alertdialog", { name: "Move this page to trash?" })
+    .getByRole("button", { name: "Move to trash" })
     .click()
   await expect(page).toHaveURL(/\/app$/)
   await expect(tree.getByRole("link", { name: title })).toHaveCount(0)

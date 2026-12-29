@@ -32,7 +32,10 @@ import {
   updateBlockText,
 } from "./blocks"
 
-const memberOf = { workspace: { members: { some: { userId: "u1" } } } }
+const memberOf = {
+  trashedAt: null,
+  workspace: { members: { some: { userId: "u1" } } },
+}
 const blockVisible = { page: memberOf }
 const blockOrder = [{ position: "asc" }, { createdAt: "asc" }]
 

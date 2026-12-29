@@ -57,7 +57,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 
 ## Trash
 
-- [ ] Deleting a page moves it to trash
+- [x] Deleting a page moves it to trash (PR #?)
 - [ ] Trash view with restore and delete forever
 
 ## Search
