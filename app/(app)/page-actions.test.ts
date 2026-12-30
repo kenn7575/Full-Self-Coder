@@ -7,6 +7,8 @@ const createSubPage = vi.fn()
 const renamePage = vi.fn()
 const trashPage = vi.fn()
 const movePage = vi.fn()
+const restorePage = vi.fn()
+const deletePageForever = vi.fn()
 const refresh = vi.fn()
 const redirect = vi.fn()
 
@@ -25,6 +27,8 @@ vi.mock("@/lib/pages", () => ({
   renamePage: (...args: unknown[]) => renamePage(...args),
   trashPage: (...args: unknown[]) => trashPage(...args),
   movePage: (...args: unknown[]) => movePage(...args),
+  restorePage: (...args: unknown[]) => restorePage(...args),
+  deletePageForever: (...args: unknown[]) => deletePageForever(...args),
 }))
 
 vi.mock("next/cache", () => ({
@@ -38,9 +42,11 @@ vi.mock("next/navigation", () => ({
 import {
   createPageAction,
   createSubPageAction,
+  deletePageForeverAction,
   trashPageAction,
   movePageAction,
   renamePageAction,
+  restorePageAction,
 } from "./page-actions"
 
 beforeEach(() => {
@@ -54,6 +60,8 @@ beforeEach(() => {
   renamePage.mockReset()
   trashPage.mockReset()
   movePage.mockReset()
+  restorePage.mockReset()
+  deletePageForever.mockReset()
   refresh.mockReset()
   redirect.mockReset()
 })
@@ -120,17 +128,15 @@ describe("createSubPageAction", () => {
   })
 
   it("rejects a non-string id without touching the database", async () => {
-    await expect(
-      createSubPageAction({} as unknown as string)
-    ).rejects.toThrow("Page not found")
+    await expect(createSubPageAction({} as unknown as string)).rejects.toThrow(
+      "Page not found"
+    )
     expect(createSubPage).not.toHaveBeenCalled()
   })
 
   it("requires a signed-in user", async () => {
     requireUser.mockRejectedValue(new Error("NEXT_REDIRECT"))
-    await expect(createSubPageAction("parent")).rejects.toThrow(
-      "NEXT_REDIRECT"
-    )
+    await expect(createSubPageAction("parent")).rejects.toThrow("NEXT_REDIRECT")
     expect(createSubPage).not.toHaveBeenCalled()
   })
 })
@@ -153,16 +159,14 @@ describe("renamePageAction", () => {
 
   it("rejects a page the user cannot see", async () => {
     renamePage.mockResolvedValue(false)
-    await expect(renamePageAction("p1", "x")).rejects.toThrow(
-      "Page not found"
-    )
+    await expect(renamePageAction("p1", "x")).rejects.toThrow("Page not found")
     expect(refresh).not.toHaveBeenCalled()
   })
 
   it("rejects a non-string id without touching the database", async () => {
-    await expect(
-      renamePageAction(1 as unknown as string, "x")
-    ).rejects.toThrow("Page not found")
+    await expect(renamePageAction(1 as unknown as string, "x")).rejects.toThrow(
+      "Page not found"
+    )
     expect(renamePage).not.toHaveBeenCalled()
   })
 })
@@ -199,12 +203,12 @@ describe("movePageAction", () => {
   })
 
   it("rejects malformed ids without touching the database", async () => {
-    await expect(
-      movePageAction(1 as unknown as string, "p2")
-    ).rejects.toThrow("Page not found")
-    await expect(
-      movePageAction("p1", 5 as unknown as string)
-    ).rejects.toThrow("Page not found")
+    await expect(movePageAction(1 as unknown as string, "p2")).rejects.toThrow(
+      "Page not found"
+    )
+    await expect(movePageAction("p1", 5 as unknown as string)).rejects.toThrow(
+      "Page not found"
+    )
     await expect(movePageAction("p1", "")).rejects.toThrow("Page not found")
     expect(movePage).not.toHaveBeenCalled()
   })
@@ -239,5 +243,65 @@ describe("trashPageAction", () => {
       "Page not found"
     )
     expect(trashPage).not.toHaveBeenCalled()
+  })
+})
+
+describe("restorePageAction", () => {
+  it("restores the page and refreshes so the sidebar lists it again", async () => {
+    restorePage.mockResolvedValue(true)
+
+    await expect(restorePageAction("p1")).resolves.toBeUndefined()
+    expect(restorePage).toHaveBeenCalledWith("u1", "p1")
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it("rejects a page that isn't in the user's trash", async () => {
+    restorePage.mockResolvedValue(false)
+    await expect(restorePageAction("p1")).rejects.toThrow("Page not found")
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it("rejects a non-string id without touching the database", async () => {
+    await expect(
+      restorePageAction(undefined as unknown as string)
+    ).rejects.toThrow("Page not found")
+    expect(restorePage).not.toHaveBeenCalled()
+  })
+
+  it("requires a signed-in user", async () => {
+    requireUser.mockRejectedValue(new Error("NEXT_REDIRECT"))
+    await expect(restorePageAction("p1")).rejects.toThrow("NEXT_REDIRECT")
+    expect(restorePage).not.toHaveBeenCalled()
+  })
+})
+
+describe("deletePageForeverAction", () => {
+  it("deletes the page and refreshes the trash", async () => {
+    deletePageForever.mockResolvedValue(true)
+
+    await expect(deletePageForeverAction("p1")).resolves.toBeUndefined()
+    expect(deletePageForever).toHaveBeenCalledWith("u1", "p1")
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it("rejects a page that isn't in the user's trash", async () => {
+    deletePageForever.mockResolvedValue(false)
+    await expect(deletePageForeverAction("p1")).rejects.toThrow(
+      "Page not found"
+    )
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it("rejects a non-string id without touching the database", async () => {
+    await expect(
+      deletePageForeverAction(["p1"] as unknown as string)
+    ).rejects.toThrow("Page not found")
+    expect(deletePageForever).not.toHaveBeenCalled()
+  })
+
+  it("requires a signed-in user", async () => {
+    requireUser.mockRejectedValue(new Error("NEXT_REDIRECT"))
+    await expect(deletePageForeverAction("p1")).rejects.toThrow("NEXT_REDIRECT")
+    expect(deletePageForever).not.toHaveBeenCalled()
   })
 })

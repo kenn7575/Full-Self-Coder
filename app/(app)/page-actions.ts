@@ -8,8 +8,10 @@ import { parsePageTitle } from "@/lib/page-title"
 import {
   createPage,
   createSubPage,
+  deletePageForever,
   movePage,
   renamePage,
+  restorePage,
   trashPage,
 } from "@/lib/pages"
 import { requireUser } from "@/lib/session"
@@ -97,4 +99,26 @@ export async function trashPageAction(pageId: string) {
   // Refresh the shared layout so the sidebar page tree drops the page.
   refresh()
   redirect("/app")
+}
+
+/**
+ * Brings a page in the user's trash (and the sub-pages trashed with it)
+ * back. Stays on the trash view.
+ */
+export async function restorePageAction(pageId: string) {
+  const user = await requireUser()
+  if (!isId(pageId)) throw new Error("Page not found")
+  const restored = await restorePage(user.id, pageId)
+  if (!restored) throw new Error("Page not found")
+  // Refresh so the trash drops the page and the sidebar tree lists it again.
+  refresh()
+}
+
+/** Permanently deletes a page in the user's trash. */
+export async function deletePageForeverAction(pageId: string) {
+  const user = await requireUser()
+  if (!isId(pageId)) throw new Error("Page not found")
+  const deleted = await deletePageForever(user.id, pageId)
+  if (!deleted) throw new Error("Page not found")
+  refresh()
 }

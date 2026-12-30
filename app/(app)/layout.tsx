@@ -5,6 +5,7 @@ import { UserProvider } from "@/components/auth/user-provider"
 import { FavouritesList } from "@/components/pages/favourites-list"
 import { NewPageButton } from "@/components/pages/new-page-button"
 import { PageTree } from "@/components/pages/page-tree"
+import { TrashLink } from "@/components/pages/trash-link"
 import { AppSidebar, SidebarToggle } from "@/components/sidebar/app-sidebar"
 import { WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher"
 import { listFavouritePages } from "@/lib/favourites"
@@ -55,6 +56,7 @@ export default async function AppLayout({
             <FavouritesList pages={favourites} />
             <PageTree pages={pages} />
           </div>
+          <TrashLink />
         </AppSidebar>
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
