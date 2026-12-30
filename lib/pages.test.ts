@@ -5,6 +5,7 @@ const pageFindFirst = vi.fn()
 const pageFindMany = vi.fn()
 const pageUpdateMany = vi.fn()
 const pageDeleteMany = vi.fn()
+const pageCount = vi.fn()
 const memberFindUnique = vi.fn()
 
 vi.mock("@/lib/prisma", () => ({
@@ -15,7 +16,10 @@ vi.mock("@/lib/prisma", () => ({
       findMany: (...args: unknown[]) => pageFindMany(...args),
       updateMany: (...args: unknown[]) => pageUpdateMany(...args),
       deleteMany: (...args: unknown[]) => pageDeleteMany(...args),
+      count: (...args: unknown[]) => pageCount(...args),
     },
+    // Array form only: awaits the queries that were already started.
+    $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
     workspaceMember: {
       findUnique: (...args: unknown[]) => memberFindUnique(...args),
     },
@@ -25,10 +29,13 @@ vi.mock("@/lib/prisma", () => ({
 import {
   createPage,
   createSubPage,
+  deletePageForever,
   getPageForUser,
   listPagesForWorkspace,
+  listTrashedPages,
   movePage,
   renamePage,
+  restorePage,
   trashPage,
 } from "./pages"
 
@@ -43,6 +50,7 @@ beforeEach(() => {
   pageFindMany.mockReset()
   pageUpdateMany.mockReset()
   pageDeleteMany.mockReset()
+  pageCount.mockReset()
   memberFindUnique.mockReset()
 })
 
@@ -260,5 +268,152 @@ describe("trashPage", () => {
   it("returns false when the page was trashed before the update", async () => {
     pageUpdateMany.mockResolvedValue({ count: 0 })
     await expect(trashPage("u1", "a")).resolves.toBe(false)
+  })
+})
+
+const trashedMemberOf = {
+  trashedAt: { not: null },
+  workspace: { members: { some: { userId: "u1" } } },
+}
+
+const t1 = new Date("2026-12-01T10:00:00Z")
+const t2 = new Date("2026-12-02T10:00:00Z")
+
+describe("listTrashedPages", () => {
+  it("lists the pages moved to trash, newest first, without sub-pages that went with them", async () => {
+    pageFindMany.mockResolvedValue([
+      { id: "b", title: "B", parentId: null, trashedAt: t2 },
+      { id: "b1", title: "B1", parentId: "b", trashedAt: t2 },
+      { id: "a1", title: "A1", parentId: "a", trashedAt: t1 },
+    ])
+
+    await expect(listTrashedPages("u1", "w1")).resolves.toEqual([
+      { id: "b", title: "B", trashedAt: t2 },
+      { id: "a1", title: "A1", trashedAt: t1 },
+    ])
+    expect(pageFindMany).toHaveBeenCalledWith({
+      where: { workspaceId: "w1", ...trashedMemberOf },
+      select: { id: true, title: true, parentId: true, trashedAt: true },
+      orderBy: { trashedAt: "desc" },
+    })
+  })
+})
+
+describe("restorePage", () => {
+  const trashed = [
+    { id: "a", parentId: "live", trashedAt: t2 },
+    { id: "a1", parentId: "a", trashedAt: t2 },
+    { id: "a2", parentId: "a", trashedAt: t1 },
+  ]
+
+  beforeEach(() => {
+    pageFindFirst.mockResolvedValue({
+      id: "a",
+      workspaceId: "w1",
+      parentId: "live",
+    })
+    pageFindMany.mockResolvedValue(trashed)
+    pageUpdateMany.mockResolvedValue({ count: 2 })
+    pageCount.mockResolvedValue(1)
+  })
+
+  it("brings back the page and the sub-pages trashed with it, under its live parent", async () => {
+    await expect(restorePage("u1", "a")).resolves.toBe(true)
+    expect(pageFindFirst).toHaveBeenCalledWith({
+      where: { id: "a", ...trashedMemberOf },
+      select: { id: true, workspaceId: true, parentId: true },
+    })
+    expect(pageFindMany).toHaveBeenCalledWith({
+      where: { workspaceId: "w1", trashedAt: { not: null } },
+      select: { id: true, parentId: true, trashedAt: true },
+    })
+    expect(pageCount).toHaveBeenCalledWith({
+      where: { id: "live", trashedAt: null },
+    })
+    expect(pageUpdateMany).toHaveBeenCalledOnce()
+    const [{ where, data }] = pageUpdateMany.mock.calls[0]
+    expect([...where.id.in].sort()).toEqual(["a", "a1"])
+    expect(where.trashedAt).toEqual({ not: null })
+    expect(data).toEqual({ trashedAt: null })
+  })
+
+  it("moves the page to the top level when its parent is still in trash", async () => {
+    pageCount.mockResolvedValue(0)
+
+    await expect(restorePage("u1", "a")).resolves.toBe(true)
+    expect(pageUpdateMany).toHaveBeenCalledWith({
+      where: { id: "a" },
+      data: { parentId: null },
+    })
+  })
+
+  it("does not look up a parent for a top-level page", async () => {
+    pageFindFirst.mockResolvedValue({
+      id: "a",
+      workspaceId: "w1",
+      parentId: null,
+    })
+
+    await expect(restorePage("u1", "a")).resolves.toBe(true)
+    expect(pageCount).not.toHaveBeenCalled()
+    expect(pageUpdateMany).toHaveBeenCalledOnce()
+  })
+
+  it("returns false and changes nothing when the page isn't in the user's trash", async () => {
+    pageFindFirst.mockResolvedValue(null)
+    await expect(restorePage("u1", "a")).resolves.toBe(false)
+    expect(pageUpdateMany).not.toHaveBeenCalled()
+  })
+
+  it("returns false when the page was restored before the update", async () => {
+    pageUpdateMany.mockResolvedValue({ count: 0 })
+    await expect(restorePage("u1", "a")).resolves.toBe(false)
+  })
+})
+
+describe("deletePageForever", () => {
+  const trashed = [
+    { id: "a", parentId: null, trashedAt: t2 },
+    { id: "a1", parentId: "a", trashedAt: t2 },
+    { id: "a2", parentId: "a", trashedAt: t1 },
+  ]
+
+  beforeEach(() => {
+    pageFindFirst.mockResolvedValue({ id: "a", workspaceId: "w1" })
+    pageFindMany.mockResolvedValue(trashed)
+    pageUpdateMany.mockResolvedValue({ count: 1 })
+    pageDeleteMany.mockResolvedValue({ count: 2 })
+  })
+
+  it("deletes the page and the sub-pages trashed with it", async () => {
+    await expect(deletePageForever("u1", "a")).resolves.toBe(true)
+    expect(pageFindFirst).toHaveBeenCalledWith({
+      where: { id: "a", ...trashedMemberOf },
+      select: { id: true, workspaceId: true },
+    })
+    expect(pageDeleteMany).toHaveBeenCalledOnce()
+    const [{ where }] = pageDeleteMany.mock.calls[0]
+    expect([...where.id.in].sort()).toEqual(["a", "a1"])
+    expect(where.trashedAt).toEqual({ not: null })
+  })
+
+  it("keeps separately trashed sub-pages by moving them to the top level first", async () => {
+    await deletePageForever("u1", "a")
+    expect(pageUpdateMany).toHaveBeenCalledOnce()
+    const [{ where, data }] = pageUpdateMany.mock.calls[0]
+    expect([...where.parentId.in].sort()).toEqual(["a", "a1"])
+    expect([...where.id.notIn].sort()).toEqual(["a", "a1"])
+    expect(data).toEqual({ parentId: null })
+  })
+
+  it("returns false and deletes nothing when the page isn't in the user's trash", async () => {
+    pageFindFirst.mockResolvedValue(null)
+    await expect(deletePageForever("u1", "a")).resolves.toBe(false)
+    expect(pageDeleteMany).not.toHaveBeenCalled()
+  })
+
+  it("returns false when the page was already gone", async () => {
+    pageDeleteMany.mockResolvedValue({ count: 0 })
+    await expect(deletePageForever("u1", "a")).resolves.toBe(false)
   })
 })

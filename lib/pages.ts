@@ -2,6 +2,7 @@ import "server-only"
 
 import { pageDescendantIds } from "@/lib/page-tree"
 import { prisma } from "@/lib/prisma"
+import { trashBatchIds, trashRoots, type TrashedPageInput } from "@/lib/trash"
 
 export type PageSummary = {
   id: string
@@ -146,5 +147,124 @@ export async function trashPage(
     where: { id: { in: ids }, trashedAt: null },
     data: { trashedAt: new Date() },
   })
+  return count > 0
+}
+
+/** Restricts a page query to trashed pages in the user's workspaces. */
+function trashVisibleTo(userId: string) {
+  return {
+    trashedAt: { not: null },
+    workspace: { members: { some: { userId } } },
+  }
+}
+
+/** Ids, parents and trash times of every trashed page in a workspace. */
+async function trashedWorkspacePages(
+  workspaceId: string
+): Promise<TrashedPageInput[]> {
+  const pages = await prisma.page.findMany({
+    where: { workspaceId, trashedAt: { not: null } },
+    select: { id: true, parentId: true, trashedAt: true },
+  })
+  return pages.flatMap(({ trashedAt, ...page }) =>
+    trashedAt ? [{ ...page, trashedAt }] : []
+  )
+}
+
+export type TrashedPage = { id: string; title: string; trashedAt: Date }
+
+/**
+ * The pages moved to trash in a workspace the user belongs to, most recently
+ * trashed first. Sub-pages that went to trash with their parent are left
+ * out: they come back (or go) with it.
+ */
+export async function listTrashedPages(
+  userId: string,
+  workspaceId: string
+): Promise<TrashedPage[]> {
+  const pages = await prisma.page.findMany({
+    where: { workspaceId, ...trashVisibleTo(userId) },
+    select: { id: true, title: true, parentId: true, trashedAt: true },
+    orderBy: { trashedAt: "desc" },
+  })
+  const trashed = pages.flatMap(({ trashedAt, ...page }) =>
+    trashedAt ? [{ ...page, trashedAt }] : []
+  )
+  return trashRoots(trashed).map(({ id, title, trashedAt }) => ({
+    id,
+    title,
+    trashedAt,
+  }))
+}
+
+/**
+ * Brings a trashed page back, with the sub-pages that went to trash with it.
+ * If its parent is still in trash (or gone), it comes back at the top level.
+ * Returns false if the page isn't in the user's trash.
+ */
+export async function restorePage(
+  userId: string,
+  pageId: string
+): Promise<boolean> {
+  const page = await prisma.page.findFirst({
+    where: { id: pageId, ...trashVisibleTo(userId) },
+    select: { id: true, workspaceId: true, parentId: true },
+  })
+  if (!page) return false
+  const ids = trashBatchIds(
+    await trashedWorkspacePages(page.workspaceId),
+    page.id
+  )
+  const parentIsLive =
+    page.parentId === null ||
+    (await prisma.page.count({
+      where: { id: page.parentId, trashedAt: null },
+    })) > 0
+  const [{ count }] = await prisma.$transaction([
+    prisma.page.updateMany({
+      where: { id: { in: ids }, trashedAt: { not: null } },
+      data: { trashedAt: null },
+    }),
+    ...(parentIsLive
+      ? []
+      : [
+          prisma.page.updateMany({
+            where: { id: page.id },
+            data: { parentId: null },
+          }),
+        ]),
+  ])
+  return count > 0
+}
+
+/**
+ * Permanently deletes a trashed page, the sub-pages trashed with it and all
+ * their blocks. Sub-pages trashed separately stay in trash, moved to the top
+ * level. Returns false if the page isn't in the user's trash.
+ */
+export async function deletePageForever(
+  userId: string,
+  pageId: string
+): Promise<boolean> {
+  const page = await prisma.page.findFirst({
+    where: { id: pageId, ...trashVisibleTo(userId) },
+    select: { id: true, workspaceId: true },
+  })
+  if (!page) return false
+  const ids = trashBatchIds(
+    await trashedWorkspacePages(page.workspaceId),
+    page.id
+  )
+  // Deleting a page cascades to its children, so detach the ones that
+  // aren't part of this deletion first.
+  const [, { count }] = await prisma.$transaction([
+    prisma.page.updateMany({
+      where: { parentId: { in: ids }, id: { notIn: ids } },
+      data: { parentId: null },
+    }),
+    prisma.page.deleteMany({
+      where: { id: { in: ids }, trashedAt: { not: null } },
+    }),
+  ])
   return count > 0
 }
