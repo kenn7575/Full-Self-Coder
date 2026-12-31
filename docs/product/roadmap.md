@@ -62,7 +62,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 
 ## Search
 
-- [ ] Quick find dialog on Cmd/Ctrl+K searching page titles
+- [x] Quick find dialog on Cmd/Ctrl+K searching page titles (PR #?)
 - [ ] Search block content in the quick find dialog
 
 ## Page icons and covers

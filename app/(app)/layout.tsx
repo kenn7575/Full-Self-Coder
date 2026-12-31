@@ -5,6 +5,7 @@ import { UserProvider } from "@/components/auth/user-provider"
 import { FavouritesList } from "@/components/pages/favourites-list"
 import { NewPageButton } from "@/components/pages/new-page-button"
 import { PageTree } from "@/components/pages/page-tree"
+import { QuickFind } from "@/components/pages/quick-find"
 import { TrashLink } from "@/components/pages/trash-link"
 import { AppSidebar, SidebarToggle } from "@/components/sidebar/app-sidebar"
 import { WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher"
@@ -50,6 +51,7 @@ export default async function AppLayout({
             workspaces={workspaces}
             activeWorkspaceId={activeWorkspaceId}
           />
+          <QuickFind pages={pages} />
           <NewPageButton />
           {/* Capped on small screens, where the sidebar stacks above the page. */}
           <div className="flex max-h-48 min-h-0 flex-1 flex-col gap-4 overflow-y-auto md:max-h-none">
