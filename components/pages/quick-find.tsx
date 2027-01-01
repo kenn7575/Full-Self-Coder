@@ -14,7 +14,9 @@ import {
 import { Input } from "@/components/ui/input"
 import type { PageTreeInput } from "@/lib/page-tree"
 import {
+  type ContentMatch,
   isQuickFindShortcut,
+  mergeContentResults,
   moveQuickFindSelection,
   QUICK_FIND_KEYSHORTCUTS,
   searchPages,
@@ -25,9 +27,15 @@ import { cn } from "@/lib/utils"
  * Sidebar "Search" button plus the quick find dialog it opens. Ctrl/Cmd+K
  * opens it from anywhere in the app (unless a focused control already used
  * the keystroke, like linking selected text). Type to filter the active
- * workspace's pages by title, arrows to pick, Enter to open.
+ * workspace's pages by title and block text, arrows to pick, Enter to open.
  */
-export function QuickFind({ pages }: { pages: PageTreeInput[] }) {
+export function QuickFind({
+  pages,
+  workspaceId,
+}: {
+  pages: PageTreeInput[]
+  workspaceId: string | null
+}) {
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
@@ -61,7 +69,11 @@ export function QuickFind({ pages }: { pages: PageTreeInput[] }) {
         >
           {/* Remounted on every open, so the query starts empty. */}
           {open && (
-            <QuickFindPanel pages={pages} onDone={() => setOpen(false)} />
+            <QuickFindPanel
+              pages={pages}
+              workspaceId={workspaceId}
+              onDone={() => setOpen(false)}
+            />
           )}
         </DialogContent>
       </Dialog>
@@ -69,11 +81,64 @@ export function QuickFind({ pages }: { pages: PageTreeInput[] }) {
   )
 }
 
+/** How long typing must pause before block text is searched. */
+const CONTENT_SEARCH_DELAY_MS = 150
+
+type ContentAnswer = { query: string; matches: ContentMatch[] }
+
+/**
+ * Block-text matches for the latest query, fetched from /api/search once
+ * typing pauses. `pending` is true until the current query's answer arrives.
+ */
+function useContentMatches(workspaceId: string | null, query: string) {
+  const trimmed = query.trim()
+  const [answer, setAnswer] = useState<ContentAnswer>({
+    query: "",
+    matches: [],
+  })
+
+  useEffect(() => {
+    if (!workspaceId || trimmed === "") return
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      let matches: ContentMatch[] = []
+      try {
+        const params = new URLSearchParams({ workspaceId, q: trimmed })
+        const res = await fetch(`/api/search?${params}`, {
+          signal: controller.signal,
+        })
+        if (res.ok) {
+          const body = (await res.json()) as { matches?: ContentMatch[] }
+          matches = body.matches ?? []
+        }
+      } catch {
+        if (controller.signal.aborted) return
+        // Title matches still show; block text just adds nothing.
+      }
+      setAnswer({ query: trimmed, matches })
+    }, CONTENT_SEARCH_DELAY_MS)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [workspaceId, trimmed])
+
+  const current = trimmed !== "" && answer.query === trimmed
+  return {
+    matches: current ? answer.matches : NO_MATCHES,
+    pending: Boolean(workspaceId) && trimmed !== "" && !current,
+  }
+}
+
+const NO_MATCHES: ContentMatch[] = []
+
 function QuickFindPanel({
   pages,
+  workspaceId,
   onDone,
 }: {
   pages: PageTreeInput[]
+  workspaceId: string | null
   onDone: () => void
 }) {
   const router = useRouter()
@@ -81,7 +146,12 @@ function QuickFindPanel({
   const list = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState("")
   const [highlight, setHighlight] = useState(0)
-  const results = useMemo(() => searchPages(pages, query), [pages, query])
+  const content = useContentMatches(workspaceId, query)
+  const results = useMemo(
+    () =>
+      mergeContentResults(pages, searchPages(pages, query), content.matches),
+    [pages, query, content.matches]
+  )
   const active =
     results.length > 0 ? Math.min(highlight, results.length - 1) : -1
   const optionId = (index: number) => `${listId}-option-${index}`
@@ -104,8 +174,8 @@ function QuickFindPanel({
     <>
       <DialogTitle className="sr-only">Search pages</DialogTitle>
       <DialogDescription className="sr-only">
-        Type to filter pages by title. Use the arrow keys to choose a page and
-        Enter to open it.
+        Type to find pages by title or text. Use the arrow keys to choose a page
+        and Enter to open it.
       </DialogDescription>
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <SearchIcon
@@ -165,26 +235,39 @@ function QuickFindPanel({
             }}
             onClick={() => openPage(result.id)}
             className={cn(
-              "flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm select-none",
+              "flex cursor-default items-start gap-2 rounded-md px-2 py-1.5 text-sm select-none",
               index === active && "bg-accent text-accent-foreground"
             )}
           >
             <FileTextIcon
               aria-hidden
-              className="size-4 shrink-0 text-muted-foreground"
+              className="mt-0.5 size-4 shrink-0 text-muted-foreground"
             />
-            <span className="truncate">{result.title}</span>
-            {result.path.length > 0 && (
-              <span className="ml-auto max-w-[50%] shrink-0 truncate text-xs text-muted-foreground">
-                {result.path.join(" / ")}
-              </span>
-            )}
+            <div className="flex min-w-0 flex-1 flex-col">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate">{result.title}</span>
+                {result.path.length > 0 && (
+                  <span className="ml-auto max-w-[50%] shrink-0 truncate text-xs text-muted-foreground">
+                    {result.path.join(" / ")}
+                  </span>
+                )}
+              </div>
+              {result.snippet && (
+                <span className="truncate text-xs text-muted-foreground">
+                  {result.snippet}
+                </span>
+              )}
+            </div>
           </div>
         ))}
       </div>
       {results.length === 0 && (
         <p role="status" className="px-3 pb-3 text-sm text-muted-foreground">
-          {query.trim() ? "No pages match your search." : "No pages yet."}
+          {content.pending
+            ? "Searching…"
+            : query.trim()
+              ? "No pages match your search."
+              : "No pages yet."}
         </p>
       )}
     </>

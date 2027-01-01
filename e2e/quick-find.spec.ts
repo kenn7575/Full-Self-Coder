@@ -77,3 +77,49 @@ test("find a page by title with Ctrl/Cmd+K and open it with the keyboard", async
   await options.filter({ hasText: first }).click()
   await expect(page).toHaveURL(new RegExp(`${firstUrl}$`))
 })
+
+test("find a page by the text in its blocks and see where it matched", async ({
+  page,
+}) => {
+  const stamp = Date.now()
+  const title = `Blocksearch page ${stamp}`
+  const url = await createNamedPage(page, title)
+
+  // Enter in the title started the first block; write the text to search
+  // for (formatting aside) there.
+  const content = page.getByRole("region", { name: "Page content" })
+  await expect(
+    content.getByRole("textbox", { name: "Text block" })
+  ).toBeFocused()
+  await page.keyboard.type(`Agenda: **ship** the zebra${stamp} launch`)
+  await page.getByRole("textbox", { name: "Page title" }).focus()
+  await expect(content).toHaveAttribute("aria-busy", "false")
+
+  const dialog = page.getByRole("dialog", { name: "Search pages" })
+  const search = dialog.getByRole("combobox", { name: "Search pages" })
+  const options = dialog.getByRole("option")
+
+  await page.goto("/app")
+  await page.keyboard.press("ControlOrMeta+k")
+
+  // Words from the block text find the page, shown with the matching text.
+  await search.fill(`ship zebra${stamp}`)
+  await expect(options).toHaveCount(1)
+  await expect(options.first()).toContainText(title)
+  await expect(options.first()).toContainText(
+    `Agenda: ship the zebra${stamp} launch`
+  )
+
+  // Text that appears nowhere still says so.
+  await search.fill(`zebra${stamp} nowhere`)
+  await expect(dialog.getByRole("status")).toHaveText(
+    "No pages match your search."
+  )
+
+  // Enter opens the page found by its text.
+  await search.fill(`zebra${stamp}`)
+  await expect(options).toHaveCount(1)
+  await page.keyboard.press("Enter")
+  await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(new RegExp(`${url}$`))
+})
