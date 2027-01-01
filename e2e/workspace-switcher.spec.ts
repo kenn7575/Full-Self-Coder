@@ -1,10 +1,16 @@
 import { expect, type Page, test } from "@playwright/test"
 
-test.use({ storageState: "e2e/.auth/user.json" })
-// Both tests change the shared test user's active workspace.
+import { SWITCHER_STORAGE_STATE } from "./global-setup"
+
+// The active workspace is stored per user, so switching it would change
+// what every other spec sees in the sidebar while they run in parallel.
+// These tests use their own user (created in global setup) instead of the
+// shared e2e user.
+test.use({ storageState: SWITCHER_STORAGE_STATE })
+// Both tests change the switcher user's active workspace.
 test.describe.configure({ mode: "serial" })
 
-const PERSONAL = "E2E's workspace"
+const PERSONAL = "Switcher's workspace"
 
 function switcher(page: Page) {
   return page

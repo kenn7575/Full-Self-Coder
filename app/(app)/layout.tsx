@@ -51,7 +51,7 @@ export default async function AppLayout({
             workspaces={workspaces}
             activeWorkspaceId={activeWorkspaceId}
           />
-          <QuickFind pages={pages} />
+          <QuickFind pages={pages} workspaceId={activeWorkspaceId} />
           <NewPageButton />
           {/* Capped on small screens, where the sidebar stacks above the page. */}
           <div className="flex max-h-48 min-h-0 flex-1 flex-col gap-4 overflow-y-auto md:max-h-none">
