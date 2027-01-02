@@ -4,6 +4,7 @@ import { refresh } from "next/cache"
 import { redirect } from "next/navigation"
 
 import { isId } from "@/lib/action-input"
+import { parsePageIcon } from "@/lib/page-icon"
 import { parsePageTitle } from "@/lib/page-title"
 import {
   createPage,
@@ -12,6 +13,7 @@ import {
   movePage,
   renamePage,
   restorePage,
+  setPageIcon,
   trashPage,
 } from "@/lib/pages"
 import { requireUser } from "@/lib/session"
@@ -58,6 +60,27 @@ export async function renamePageAction(
   if ("error" in parsed) return { error: parsed.error }
   const renamed = await renamePage(user.id, pageId, parsed.title)
   if (!renamed) throw new Error("Page not found")
+  refresh()
+  return {}
+}
+
+export type SetPageIconResult = { error?: string }
+
+/**
+ * Sets a page's emoji icon, or removes it when `icon` is null. Visibility is
+ * enforced by `setPageIcon`.
+ */
+export async function setPageIconAction(
+  pageId: string,
+  icon: string | null
+): Promise<SetPageIconResult> {
+  const user = await requireUser()
+  if (!isId(pageId)) throw new Error("Page not found")
+  const parsed = parsePageIcon(icon)
+  if ("error" in parsed) return { error: parsed.error }
+  const updated = await setPageIcon(user.id, pageId, parsed.icon)
+  if (!updated) throw new Error("Page not found")
+  // Refresh the shared layout so the sidebar tree shows the new icon.
   refresh()
   return {}
 }

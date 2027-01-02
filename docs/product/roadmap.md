@@ -67,7 +67,7 @@ Legend: `- [ ]` todo, `- [x]` done (PR #n), `[blocked: infra #n]` waiting on an 
 
 ## Page icons and covers
 
-- [ ] Emoji icon for a page
+- [x] Emoji icon for a page (PR #?)
 - [ ] Cover image for a page uploaded via signed URLs `[blocked: infra #33]`
 
 ## Databases

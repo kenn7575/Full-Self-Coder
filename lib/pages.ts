@@ -7,6 +7,8 @@ import { trashBatchIds, trashRoots, type TrashedPageInput } from "@/lib/trash"
 export type PageSummary = {
   id: string
   title: string
+  // A single emoji, or null for no icon.
+  icon: string | null
   parentId: string | null
 }
 
@@ -57,7 +59,7 @@ export async function createSubPage(userId: string, parentId: string) {
 export async function getPageForUser(userId: string, pageId: string) {
   return prisma.page.findFirst({
     where: { id: pageId, ...pageVisibleTo(userId) },
-    select: { id: true, workspaceId: true, title: true },
+    select: { id: true, workspaceId: true, title: true, icon: true },
   })
 }
 
@@ -68,7 +70,7 @@ export async function listPagesForWorkspace(
 ): Promise<PageSummary[]> {
   return prisma.page.findMany({
     where: { workspaceId, ...pageVisibleTo(userId) },
-    select: { id: true, title: true, parentId: true },
+    select: { id: true, title: true, icon: true, parentId: true },
     orderBy: { createdAt: "asc" },
   })
 }
@@ -82,6 +84,22 @@ export async function renamePage(
   const { count } = await prisma.page.updateMany({
     where: { id: pageId, ...pageVisibleTo(userId) },
     data: { title },
+  })
+  return count > 0
+}
+
+/**
+ * Sets (or, with null, removes) the emoji icon of a page the user can see.
+ * Returns false if it isn't visible. Validate with `parsePageIcon` first.
+ */
+export async function setPageIcon(
+  userId: string,
+  pageId: string,
+  icon: string | null
+): Promise<boolean> {
+  const { count } = await prisma.page.updateMany({
+    where: { id: pageId, ...pageVisibleTo(userId) },
+    data: { icon },
   })
   return count > 0
 }

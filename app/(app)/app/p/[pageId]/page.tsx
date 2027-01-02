@@ -60,6 +60,7 @@ export default async function PageView({
       <PageBody
         key={page.id}
         pageId={page.id}
+        icon={page.icon}
         title={page.title}
         titleMaxLength={PAGE_TITLE_MAX_LENGTH}
         blocks={blocks}

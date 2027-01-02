@@ -5,6 +5,7 @@ const getWorkspaceSwitcherState = vi.fn()
 const createPage = vi.fn()
 const createSubPage = vi.fn()
 const renamePage = vi.fn()
+const setPageIcon = vi.fn()
 const trashPage = vi.fn()
 const movePage = vi.fn()
 const restorePage = vi.fn()
@@ -25,6 +26,7 @@ vi.mock("@/lib/pages", () => ({
   createPage: (...args: unknown[]) => createPage(...args),
   createSubPage: (...args: unknown[]) => createSubPage(...args),
   renamePage: (...args: unknown[]) => renamePage(...args),
+  setPageIcon: (...args: unknown[]) => setPageIcon(...args),
   trashPage: (...args: unknown[]) => trashPage(...args),
   movePage: (...args: unknown[]) => movePage(...args),
   restorePage: (...args: unknown[]) => restorePage(...args),
@@ -47,6 +49,7 @@ import {
   movePageAction,
   renamePageAction,
   restorePageAction,
+  setPageIconAction,
 } from "./page-actions"
 
 beforeEach(() => {
@@ -58,6 +61,7 @@ beforeEach(() => {
   createPage.mockReset()
   createSubPage.mockReset()
   renamePage.mockReset()
+  setPageIcon.mockReset()
   trashPage.mockReset()
   movePage.mockReset()
   restorePage.mockReset()
@@ -168,6 +172,45 @@ describe("renamePageAction", () => {
       "Page not found"
     )
     expect(renamePage).not.toHaveBeenCalled()
+  })
+})
+
+describe("setPageIconAction", () => {
+  it("saves the icon and refreshes", async () => {
+    setPageIcon.mockResolvedValue(true)
+
+    await expect(setPageIconAction("p1", "🚀")).resolves.toEqual({})
+    expect(setPageIcon).toHaveBeenCalledWith("u1", "p1", "🚀")
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it("removes the icon when given null", async () => {
+    setPageIcon.mockResolvedValue(true)
+
+    await expect(setPageIconAction("p1", null)).resolves.toEqual({})
+    expect(setPageIcon).toHaveBeenCalledWith("u1", "p1", null)
+  })
+
+  it("returns a validation error for text that isn't one emoji", async () => {
+    await expect(setPageIconAction("p1", "abc")).resolves.toEqual({
+      error: "Choose a single emoji.",
+    })
+    expect(setPageIcon).not.toHaveBeenCalled()
+  })
+
+  it("rejects a page the user cannot see", async () => {
+    setPageIcon.mockResolvedValue(false)
+    await expect(setPageIconAction("p1", "🚀")).rejects.toThrow(
+      "Page not found"
+    )
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it("rejects a non-string id without touching the database", async () => {
+    await expect(
+      setPageIconAction(1 as unknown as string, "🚀")
+    ).rejects.toThrow("Page not found")
+    expect(setPageIcon).not.toHaveBeenCalled()
   })
 })
 
