@@ -121,6 +121,8 @@ model Page {
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   // Empty means untitled; the UI shows "Untitled".
   title       String    @default("")
+  // A single emoji shown beside the title; null for no icon.
+  icon        String?
   // The page this is nested under; null for a top-level page. Deleting a
   // page deletes its sub-pages too.
   parentId    String?

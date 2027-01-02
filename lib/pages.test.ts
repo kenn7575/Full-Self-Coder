@@ -36,6 +36,7 @@ import {
   movePage,
   renamePage,
   restorePage,
+  setPageIcon,
   trashPage,
 } from "./pages"
 
@@ -115,7 +116,7 @@ describe("getPageForUser", () => {
     await expect(getPageForUser("u1", "p1")).resolves.toBe(page)
     expect(pageFindFirst).toHaveBeenCalledWith({
       where: { id: "p1", ...memberOf },
-      select: { id: true, workspaceId: true, title: true },
+      select: { id: true, workspaceId: true, title: true, icon: true },
     })
   })
 
@@ -133,7 +134,7 @@ describe("listPagesForWorkspace", () => {
     await expect(listPagesForWorkspace("u1", "w1")).resolves.toBe(pages)
     expect(pageFindMany).toHaveBeenCalledWith({
       where: { workspaceId: "w1", ...memberOf },
-      select: { id: true, title: true, parentId: true },
+      select: { id: true, title: true, icon: true, parentId: true },
       orderBy: { createdAt: "asc" },
     })
   })
@@ -153,6 +154,33 @@ describe("renamePage", () => {
   it("returns false when the page is not visible to the user", async () => {
     pageUpdateMany.mockResolvedValue({ count: 0 })
     await expect(renamePage("u1", "p1", "x")).resolves.toBe(false)
+  })
+})
+
+describe("setPageIcon", () => {
+  it("sets the icon of a page the user can see", async () => {
+    pageUpdateMany.mockResolvedValue({ count: 1 })
+
+    await expect(setPageIcon("u1", "p1", "🚀")).resolves.toBe(true)
+    expect(pageUpdateMany).toHaveBeenCalledWith({
+      where: { id: "p1", ...memberOf },
+      data: { icon: "🚀" },
+    })
+  })
+
+  it("clears the icon with null", async () => {
+    pageUpdateMany.mockResolvedValue({ count: 1 })
+
+    await expect(setPageIcon("u1", "p1", null)).resolves.toBe(true)
+    expect(pageUpdateMany).toHaveBeenCalledWith({
+      where: { id: "p1", ...memberOf },
+      data: { icon: null },
+    })
+  })
+
+  it("returns false when the page is not visible to the user", async () => {
+    pageUpdateMany.mockResolvedValue({ count: 0 })
+    await expect(setPageIcon("u1", "p1", "🚀")).resolves.toBe(false)
   })
 })
 

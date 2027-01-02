@@ -152,10 +152,20 @@ function PageTreeItem({
           aria-current={isCurrent ? "page" : undefined}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1.5 pl-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
-          <FileTextIcon
-            aria-hidden
-            className="size-4 shrink-0 text-muted-foreground"
-          />
+          {node.icon ? (
+            <span
+              aria-hidden
+              data-testid="page-icon"
+              className="flex size-4 shrink-0 items-center justify-center text-sm leading-none"
+            >
+              {node.icon}
+            </span>
+          ) : (
+            <FileTextIcon
+              aria-hidden
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+          )}
           <span className={cn("truncate", untitled && "text-muted-foreground")}>
             {title}
           </span>
